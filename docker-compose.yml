@@ -17,7 +17,7 @@ services:
   desk:
     build: ./desk
     environment:
-      DATABASE_URL: postgres://desk:${POSTGRES_PASSWORD}@localhost:5432/desk
+      DATABASE_URL: postgres://desk:${POSTGRES_PASSWORD}@postgres:5432/desk
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
