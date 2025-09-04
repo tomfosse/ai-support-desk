@@ -35,7 +35,7 @@ create table help_articles (
   category text not null,
   body text not null,
   search_vector tsvector generated always as (
-    setweight(to_tsvector('simple', title), 'A') || setweight(to_tsvector('english', body), 'B')
+    setweight(to_tsvector('english', title), 'A') || setweight(to_tsvector('english', body), 'B')
   ) stored
 );
 
