@@ -20,6 +20,10 @@ services:
     build: ./desk
     environment:
       DATABASE_URL: postgres://desk:${POSTGRES_PASSWORD}@postgres:5432/desk
+      SLA_URGENT_HOURS: ${SLA_URGENT_HOURS}
+      SLA_HIGH_HOURS: ${SLA_HIGH_HOURS}
+      SLA_NORMAL_HOURS: ${SLA_NORMAL_HOURS}
+      SLA_LOW_HOURS: ${SLA_LOW_HOURS}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
