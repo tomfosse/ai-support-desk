@@ -46,3 +46,32 @@ ticketsRouter.get("/:id", async (req, res) => {
   }
   res.json(ticket);
 });
+
+ticketsRouter.post("/:id/triage", async (req, res) => {
+  const triage = triageSchema.parse(req.body);
+  res.json(await applyTriage(ticketIdSchema.parse(req.params.id), triage));
+});
+
+ticketsRouter.post("/:id/replies", async (req, res) => {
+  const reply = replySchema.parse(req.body);
+  await recordReply(ticketIdSchema.parse(req.params.id), reply);
+  res.status(201).json({ ok: true });
+});
+
+ticketsRouter.post("/:id/escalate", async (req, res) => {
+  const { reason, assignee, actor } = escalationSchema.parse(req.body);
+  await escalateTicket(ticketIdSchema.parse(req.params.id), reason, assignee, actor);
+  res.json({ ok: true });
+});
+
+ticketsRouter.patch("/:id/status", async (req, res) => {
+  const { status, actor, detail } = statusChangeSchema.parse(req.body);
+  await changeStatus(ticketIdSchema.parse(req.params.id), status, actor, detail);
+  res.json({ ok: true });
+});
+
+ticketsRouter.post("/:id/notes", async (req, res) => {
+  const { author, body } = noteSchema.parse(req.body);
+  await addInternalNote(ticketIdSchema.parse(req.params.id), author, body);
+  res.status(201).json({ ok: true });
+});
