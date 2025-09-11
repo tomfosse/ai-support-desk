@@ -42,7 +42,7 @@ const views: Record<string, string> = {
   all: `true`,
 };
 
-const subjectReference = /[Oakline #(\d+)]/i;
+const subjectReference = /\[Oakline #(\d+)\]/i;
 
 export async function listTickets(view: string, limit: number) {
   const { rows } = await pool.query(
