@@ -6,7 +6,21 @@ function readEnv(name: string): string {
   return value;
 }
 
+function readHours(name: string, fallback: number): number {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`${name} must be a positive number of hours`);
+  }
+  return value;
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 3000),
   databaseUrl: readEnv("DATABASE_URL"),
+  firstResponseHours: {
+    urgent: readHours("SLA_URGENT_HOURS", 1),
+    high: readHours("SLA_HIGH_HOURS", 4),
+    normal: readHours("SLA_NORMAL_HOURS", 12),
+    low: readHours("SLA_LOW_HOURS", 24),
+  },
 };
