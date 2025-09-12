@@ -59,3 +59,51 @@ ordersRouter.get("/:number", async (req, res) => {
   }
   res.json(order);
 });
+
+ordersRouter.get("/:number/refund-eligibility", async (req, res) => {
+  const order = await findOrder(orderNumberSchema.parse(req.params.number));
+  if (!order) {
+    throw new NotFoundError("order");
+  }
+
+  const refundable = Math.max(0, order.total - order.refundedAmount);
+  const daysSinceDelivery = order.deliveredAt
+    ? Math.floor((Date.now() - new Date(order.placedAt).getTime()) / 86_400_000)
+    : null;
+
+  const base = {
+    orderNumber: order.number,
+    orderStatus: order.status,
+    total: order.total,
+    alreadyRefunded: order.refundedAmount,
+    daysSinceDelivery,
+    returnWindowDays: config.returnWindowDays,
+    damageReportWindowDays: config.damageReportWindowDays,
+  };
+
+  if (order.status === "processing") {
+    res.json({ ...base, canCancel: true, returnEligible: false, damageClaimEligible: false, maxRefundable: refundable,
+      explanation: "The order has not shipped yet: it can be cancelled or changed free of charge." });
+    return;
+  }
+  if (order.status !== "delivered" || daysSinceDelivery === null) {
+    res.json({ ...base, canCancel: false, returnEligible: false, damageClaimEligible: false, maxRefundable: 0,
+      explanation: order.status === "shipped"
+        ? "The order is in transit: it can be refused on delivery or returned once delivered."
+        : `The order is ${order.status}: no further refund is possible.` });
+    return;
+  }
+
+  const returnEligible = daysSinceDelivery <= config.returnWindowDays && refundable > 0;
+  const damageClaimEligible = daysSinceDelivery <= config.damageReportWindowDays && refundable > 0;
+  res.json({
+    ...base,
+    canCancel: false,
+    returnEligible,
+    damageClaimEligible,
+    maxRefundable: returnEligible || damageClaimEligible ? refundable : 0,
+    explanation: returnEligible
+      ? `Delivered ${daysSinceDelivery} days ago: within the ${config.returnWindowDays}-day return window.`
+      : `Delivered ${daysSinceDelivery} days ago: outside the ${config.returnWindowDays}-day return window, only the 2-year warranty applies.`,
+  });
+});

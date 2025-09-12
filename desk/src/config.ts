@@ -23,4 +23,6 @@ export const config = {
     normal: readHours("SLA_NORMAL_HOURS", 12),
     low: readHours("SLA_LOW_HOURS", 24),
   },
+  returnWindowDays: 30,
+  damageReportWindowDays: 14,
 };
