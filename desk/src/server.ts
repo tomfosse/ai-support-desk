@@ -3,6 +3,8 @@ import { ZodError } from "zod";
 import { config } from "./config.js";
 import { pool } from "./db.js";
 import { ConflictError, NotFoundError } from "./errors.js";
+import { helpCenterRouter } from "./help-center/routes.js";
+import { ordersRouter } from "./orders/routes.js";
 import { ticketsRouter } from "./tickets/routes.js";
 
 const app = express();
@@ -15,6 +17,8 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/api/tickets", ticketsRouter);
+app.use("/api/orders", ordersRouter);
+app.use("/api/help-center", helpCenterRouter);
 
 const handleErrors: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof ZodError) {
