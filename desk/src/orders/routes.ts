@@ -68,7 +68,7 @@ ordersRouter.get("/:number/refund-eligibility", async (req, res) => {
 
   const refundable = Math.max(0, order.total - order.refundedAmount);
   const daysSinceDelivery = order.deliveredAt
-    ? Math.floor((Date.now() - new Date(order.placedAt).getTime()) / 86_400_000)
+    ? Math.floor((Date.now() - new Date(order.deliveredAt).getTime()) / 86_400_000)
     : null;
 
   const base = {
