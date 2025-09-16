@@ -20,6 +20,7 @@ services:
     build: ./desk
     environment:
       DATABASE_URL: postgres://desk:${POSTGRES_PASSWORD}@postgres:5432/desk
+      AUTOMATION_WEBHOOK_URL: ${AUTOMATION_WEBHOOK_URL:-http://n8n:5678/webhook}
       SLA_URGENT_HOURS: ${SLA_URGENT_HOURS}
       SLA_HIGH_HOURS: ${SLA_HIGH_HOURS}
       SLA_NORMAL_HOURS: ${SLA_NORMAL_HOURS}
@@ -34,5 +35,58 @@ services:
       interval: 10s
       retries: 5
 
+  n8n:
+    image: n8nio/n8n:1.110.1
+    entrypoint: ["/bin/sh", "/bootstrap/bootstrap.sh"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      GENERIC_TIMEZONE: Europe/Paris
+      TZ: Europe/Paris
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      DB_SQLITE_POOL_SIZE: "4"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      DESK_API_URL: http://desk:3000
+      DESK_PUBLIC_URL: http://localhost:3000
+      SUPPORT_SENDER: ${SUPPORT_SENDER}
+      SUPPORT_TEAM_EMAIL: ${SUPPORT_TEAM_EMAIL}
+      TEAM_LEAD_EMAIL: ${TEAM_LEAD_EMAIL}
+      OPS_EMAIL: ${OPS_EMAIL}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n:/bootstrap:ro
+    ports:
+      - "127.0.0.1:5678:5678"
+    depends_on:
+      desk:
+        condition: service_healthy
+      greenmail:
+        condition: service_started
+
+  greenmail:
+    image: greenmail/standalone:2.1.5
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp
+        -Dgreenmail.setup.test.imap
+        -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.auth.disabled
+    ports:
+      - "127.0.0.1:3025:3025"
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:8025:8025"
+
 volumes:
   desk-data:
+  n8n-data:
