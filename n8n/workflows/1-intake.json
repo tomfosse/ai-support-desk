@@ -1,0 +1,114 @@
+{
+  "id": "supportIntake001",
+  "name": "Support · 1. Intake (email + contact form)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Every channel, one queue\nEmails and contact form messages become tickets in the support desk. Replies are threaded onto the existing ticket, duplicates are ignored, then the AI pipeline takes over.",
+        "height": 150,
+        "width": 1180,
+        "color": 7
+      },
+      "id": "bc23c46a-9de7-5e1e-a2cb-9090a042d210",
+      "name": "Note intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "downloadAttachments": false,
+        "format": "resolved",
+        "options": {}
+      },
+      "id": "218d77c2-919f-5bd3-85f6-bbcb1fdf2f65",
+      "name": "New email to support@",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "imap": {
+          "id": "supportInboxImap",
+          "name": "support@oakline.example (IMAP)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const sender = $json.from?.value?.[0] ?? {};\nconst raw = ($json.text ?? '').replace(/\\r\\n/g, '\\n');\n\nconst quoteMarkers = [\n  /^On .+ wrote:$/m,\n  /^Le .+ a écrit\\s?:$/m,\n  /^-{2,}\\s*Original Message\\s*-{2,}$/im,\n  /^From: .+$/m,\n  /^De\\s?: .+$/m,\n];\n\nlet body = raw;\nfor (const marker of quoteMarkers) {\n  const match = body.match(marker);\n  if (match) {\n    body = body.slice(0, match.index);\n  }\n}\n\nbody = body\n  .split('\\n')\n  .filter((line) => !line.startsWith('>'))\n  .join('\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\nreturn {\n  json: {\n    channel: 'email',\n    fromEmail: (sender.address ?? '').toLowerCase(),\n    fromName: sender.name || undefined,\n    subject: $json.subject ?? '',\n    body: body || raw.trim(),\n    emailMessageId: $json.messageId,\n    inReplyTo: $json.inReplyTo || undefined,\n  },\n};\n"
+      },
+      "id": "4bcdb313-714c-5203-aeb9-e0b5a2098a75",
+      "name": "Keep only the new message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/inbound",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "337c7398-b66f-5f79-adc3-3f4eca06ac5c",
+      "name": "Create or update the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "New email to support@": {
+      "main": [
+        [
+          {
+            "node": "Keep only the new message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep only the new message": {
+      "main": [
+        [
+          {
+            "node": "Create or update the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update the ticket": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "supportAlerts000"
+  },
+  "pinData": {}
+}
