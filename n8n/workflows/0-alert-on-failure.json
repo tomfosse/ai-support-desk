@@ -1,0 +1,63 @@
+{
+  "id": "supportAlerts000",
+  "name": "Support · 0. Alert on failure",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "526822fe-14db-5e14-a120-c033231d7cd2",
+      "name": "When a support workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $env.OPS_EMAIL }}",
+        "subject": "=[n8n] {{ $json.workflow.name }} failed",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 640px;\">\n<div style=\"padding: 14px 20px; border-radius: 10px 10px 0 0; background: #b42318; color: #ffffff; font-size: 17px; font-weight: 600;\">A support workflow failed</div>\n<div style=\"padding: 20px; border: 1px solid #e4e2dc; border-top: none; border-radius: 0 0 10px 10px;\">\n<table style=\"border-collapse: collapse; margin: 12px 0;\"><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Workflow</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $json.workflow.name }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Failed step</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $json.execution.lastNodeExecuted }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Error</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $json.execution.error.message }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Time</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $now.setZone('Europe/Paris').toFormat('dd LLL yyyy, HH:mm') }}</td></tr></table>\n<p>The ticket being processed may not have been answered. Check the execution, fix the cause and retry it from n8n.</p>\n<p style=\"margin: 24px 0 8px;\"><a href=\"{{ $json.execution.url }}\" style=\"display: inline-block; padding: 11px 20px; border-radius: 8px; background: #b42318; color: #ffffff; font-weight: 600; text-decoration: none;\">Open the execution</a></p>\n<p style=\"margin-top: 24px; color: #66706c; font-size: 12px;\">Sent by the Oakline support automation (n8n + Claude).</p>\n</div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e7859471-93f1-5336-b882-e719f20d83e4",
+      "name": "Alert the automation team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When a support workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Alert the automation team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {}
+}
