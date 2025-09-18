@@ -21,12 +21,12 @@ export const ticketIdSchema = z.coerce.number().int().positive();
 export const inboundMessageSchema = z.object({
   channel: z.enum(["email", "web_form"]),
   fromEmail: z.email().transform((email) => email.toLowerCase()),
-  fromName: z.string().trim().max(200).optional(),
+  fromName: z.string().trim().max(200).nullish(),
   subject: z.string().trim().max(500).default(""),
   body: z.string().trim().min(1).max(20_000),
   emailMessageId: z.string().max(500).optional(),
-  inReplyTo: z.string().max(500).optional(),
-  orderNumber: z.string().trim().max(40).optional(),
+  inReplyTo: z.string().max(500).nullish(),
+  orderNumber: z.string().trim().max(40).nullish(),
 });
 
 export const triageSchema = z.object({
@@ -35,7 +35,7 @@ export const triageSchema = z.object({
   sentiment: z.enum(["negative", "neutral", "positive"]),
   language: z.string().trim().min(2).max(5),
   summary: z.string().trim().min(1).max(500),
-  orderNumber: z.string().trim().max(40).optional(),
+  orderNumber: z.string().trim().max(40).nullish(),
 });
 
 export const listQuerySchema = z.object({
