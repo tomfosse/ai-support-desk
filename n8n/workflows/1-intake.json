@@ -73,6 +73,111 @@
         480,
         0
       ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "contact-form",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b9c5acd8-6e0b-593c-91f3-240ec3840a9b",
+      "name": "Contact form submitted",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "webhookId": "00022042-15ec-56c7-9009-683cde834aa3"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7935c5ae-13e4-5b49-8580-ee57fc1cbf89",
+              "name": "channel",
+              "value": "web_form",
+              "type": "string"
+            },
+            {
+              "id": "db785959-5eec-58ae-8940-e21ee0926108",
+              "name": "fromEmail",
+              "value": "={{ ($json.body.email ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "9d3b0d72-811b-576b-9bd1-1ab98eb1cc65",
+              "name": "fromName",
+              "value": "={{ $json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "42622a0d-2eee-58d4-9147-2a87154c989a",
+              "name": "subject",
+              "value": "={{ $json.body.topic || 'Contact form' }}",
+              "type": "string"
+            },
+            {
+              "id": "c4b6c8b6-2f20-517f-8297-c03d63435bed",
+              "name": "body",
+              "value": "={{ $json.body.message }}",
+              "type": "string"
+            },
+            {
+              "id": "6261b7f3-eb5a-5a2e-963d-babb7d543bf6",
+              "name": "orderNumber",
+              "value": "={{ ($json.body.orderNumber ?? '').trim().toUpperCase() || undefined }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9c6a76f4-3e89-501a-bcf7-d13c3b8a8e35",
+      "name": "Map the form fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/inbound",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "a4f3fae9-b4f0-55e4-8593-a171abf14de0",
+      "name": "Create the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ received: true, ticket: $json.ticketId, message: 'Thank you, we have received your message and will reply by email shortly.' }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      },
+      "id": "199d5d57-f142-54bd-b587-a144fdf04483",
+      "name": "Confirm to the customer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        240
+      ]
     }
   ],
   "connections": {
@@ -99,6 +204,44 @@
       ]
     },
     "Create or update the ticket": {
+      "main": [
+        []
+      ]
+    },
+    "Contact form submitted": {
+      "main": [
+        [
+          {
+            "node": "Map the form fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map the form fields": {
+      "main": [
+        [
+          {
+            "node": "Create the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create the ticket": {
+      "main": [
+        [
+          {
+            "node": "Confirm to the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm to the customer": {
       "main": [
         []
       ]
