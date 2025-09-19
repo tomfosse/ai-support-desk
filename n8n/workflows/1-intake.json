@@ -1,0 +1,303 @@
+{
+  "id": "supportIntake001",
+  "name": "Support · 1. Intake (email + contact form)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Every channel, one queue\nEmails and contact form messages become tickets in the support desk. Replies are threaded onto the existing ticket, duplicates are ignored, then the AI pipeline takes over.",
+        "height": 150,
+        "width": 1180,
+        "color": 7
+      },
+      "id": "bc23c46a-9de7-5e1e-a2cb-9090a042d210",
+      "name": "Note intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "downloadAttachments": false,
+        "format": "resolved",
+        "options": {}
+      },
+      "id": "218d77c2-919f-5bd3-85f6-bbcb1fdf2f65",
+      "name": "New email to support@",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "imap": {
+          "id": "supportInboxImap",
+          "name": "support@oakline.example (IMAP)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const sender = $json.from?.value?.[0] ?? {};\nconst raw = ($json.text ?? '').replace(/\\r\\n/g, '\\n');\n\nconst quoteMarkers = [\n  /^On .+ wrote:$/m,\n  /^Le .+ a écrit\\s?:$/m,\n  /^-{2,}\\s*Original Message\\s*-{2,}$/im,\n  /^From: .+$/m,\n  /^De\\s?: .+$/m,\n];\n\nlet body = raw;\nfor (const marker of quoteMarkers) {\n  const match = body.match(marker);\n  if (match) {\n    body = body.slice(0, match.index);\n  }\n}\n\nbody = body\n  .split('\\n')\n  .filter((line) => !line.startsWith('>'))\n  .join('\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\nreturn {\n  json: {\n    channel: 'email',\n    fromEmail: (sender.address ?? '').toLowerCase(),\n    fromName: sender.name || undefined,\n    subject: $json.subject ?? '',\n    body: body || raw.trim(),\n    emailMessageId: $json.messageId,\n    inReplyTo: $json.inReplyTo || undefined,\n  },\n};\n"
+      },
+      "id": "4bcdb313-714c-5203-aeb9-e0b5a2098a75",
+      "name": "Keep only the new message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/inbound",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "337c7398-b66f-5f79-adc3-3f4eca06ac5c",
+      "name": "Create or update the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f986b431-a7f8-52ea-958c-0a1296abb700",
+              "leftValue": "={{ $json.isDuplicate }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e15bab4a-6f7c-5754-a5a2-53454dac6b89",
+      "name": "Not seen before?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "contact-form",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b9c5acd8-6e0b-593c-91f3-240ec3840a9b",
+      "name": "Contact form submitted",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "webhookId": "00022042-15ec-56c7-9009-683cde834aa3"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7935c5ae-13e4-5b49-8580-ee57fc1cbf89",
+              "name": "channel",
+              "value": "web_form",
+              "type": "string"
+            },
+            {
+              "id": "db785959-5eec-58ae-8940-e21ee0926108",
+              "name": "fromEmail",
+              "value": "={{ ($json.body.email ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "9d3b0d72-811b-576b-9bd1-1ab98eb1cc65",
+              "name": "fromName",
+              "value": "={{ $json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "42622a0d-2eee-58d4-9147-2a87154c989a",
+              "name": "subject",
+              "value": "={{ $json.body.topic || 'Contact form' }}",
+              "type": "string"
+            },
+            {
+              "id": "c4b6c8b6-2f20-517f-8297-c03d63435bed",
+              "name": "body",
+              "value": "={{ $json.body.message }}",
+              "type": "string"
+            },
+            {
+              "id": "6261b7f3-eb5a-5a2e-963d-babb7d543bf6",
+              "name": "orderNumber",
+              "value": "={{ ($json.body.orderNumber ?? '').trim().toUpperCase() || undefined }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9c6a76f4-3e89-501a-bcf7-d13c3b8a8e35",
+      "name": "Map the form fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/inbound",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "a4f3fae9-b4f0-55e4-8593-a171abf14de0",
+      "name": "Create the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ received: true, ticket: $json.ticketId, message: 'Thank you, we have received your message and will reply by email shortly.' }) }}",
+        "options": {
+          "responseCode": 201
+        }
+      },
+      "id": "199d5d57-f142-54bd-b587-a144fdf04483",
+      "name": "Confirm to the customer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "New email to support@": {
+      "main": [
+        [
+          {
+            "node": "Keep only the new message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep only the new message": {
+      "main": [
+        [
+          {
+            "node": "Create or update the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update the ticket": {
+      "main": [
+        [
+          {
+            "node": "Not seen before?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not seen before?": {
+      "main": [
+        []
+      ]
+    },
+    "Contact form submitted": {
+      "main": [
+        [
+          {
+            "node": "Map the form fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map the form fields": {
+      "main": [
+        [
+          {
+            "node": "Create the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create the ticket": {
+      "main": [
+        [
+          {
+            "node": "Confirm to the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm to the customer": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "supportAlerts000"
+  },
+  "pinData": {}
+}
