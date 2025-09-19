@@ -76,6 +76,41 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f986b431-a7f8-52ea-958c-0a1296abb700",
+              "leftValue": "={{ $json.isDuplicate }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e15bab4a-6f7c-5754-a5a2-53454dac6b89",
+      "name": "Not seen before?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "httpMethod": "POST",
         "path": "contact-form",
         "responseMode": "responseNode",
@@ -204,6 +239,17 @@
       ]
     },
     "Create or update the ticket": {
+      "main": [
+        [
+          {
+            "node": "Not seen before?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not seen before?": {
       "main": [
         []
       ]
