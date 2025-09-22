@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
 import { config } from "./config.js";
 import { pool } from "./db.js";
+import { draftsRouter, ticketDraftsRouter } from "./drafts/routes.js";
 import { ConflictError, NotFoundError } from "./errors.js";
 import { helpCenterRouter } from "./help-center/routes.js";
 import { ordersRouter } from "./orders/routes.js";
@@ -16,7 +17,9 @@ app.get("/health", async (_req, res) => {
   res.json({ status: "ok" });
 });
 
+app.use("/api/tickets/:id/drafts", ticketDraftsRouter);
 app.use("/api/tickets", ticketsRouter);
+app.use("/api/drafts", draftsRouter);
 app.use("/api/orders", ordersRouter);
 app.use("/api/help-center", helpCenterRouter);
 
