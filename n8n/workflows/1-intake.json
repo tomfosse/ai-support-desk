@@ -213,6 +213,36 @@
         720,
         240
       ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "supportTriage002",
+          "mode": "list",
+          "cachedResultName": "Support · 2. Triage and draft with Claude"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "8b3a9ed4-6e2d-5723-87e3-f330da802979",
+      "name": "Start triage and draft",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        980,
+        120
+      ]
     }
   ],
   "connections": {
@@ -251,7 +281,13 @@
     },
     "Not seen before?": {
       "main": [
-        []
+        [
+          {
+            "node": "Start triage and draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Contact form submitted": {
@@ -289,7 +325,13 @@
     },
     "Confirm to the customer": {
       "main": [
-        []
+        [
+          {
+            "node": "Start triage and draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
