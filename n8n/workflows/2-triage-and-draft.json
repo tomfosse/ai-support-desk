@@ -37,6 +37,22 @@
     },
     {
       "parameters": {
+        "content": "## 3 · Draft with tools\nThe agent checks orders, refund eligibility and the help center before writing. It proposes actions (refunds, cancellations) but never executes them.",
+        "height": 150,
+        "width": 880,
+        "color": 5
+      },
+      "id": "b60e5223-296c-5beb-b0fd-14211f8b264f",
+      "name": "Note agent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        -300
+      ]
+    },
+    {
+      "parameters": {
         "inputSource": "passthrough"
       },
       "id": "38f924db-8ddd-5767-bd2c-a84e74f7a7b7",
@@ -329,6 +345,160 @@
           "name": "Outgoing mail (Mailpit)"
         }
       }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Today is {{ $('Prepare the conversation').item.json.today }}.\n\nCustomer: {{ $('Prepare the conversation').item.json.customer.name }} <{{ $('Prepare the conversation').item.json.customer.email }}>{{ $('Prepare the conversation').item.json.customer.isVip ? ' (VIP customer)' : '' }}\nLanguage to reply in: {{ $('Triage with Claude').item.json.output.language }}\nTriage: {{ $('Triage with Claude').item.json.output.intent }}, {{ $('Triage with Claude').item.json.output.priority }} priority, {{ $('Triage with Claude').item.json.output.sentiment }} sentiment\nOrder mentioned: {{ $('Triage with Claude').item.json.output.orderNumber || $('Prepare the conversation').item.json.knownOrderNumber || 'none' }}\nSubject: {{ $('Prepare the conversation').item.json.subject }}\n\nConversation (oldest first):\n{{ $('Prepare the conversation').item.json.transcript }}\n\nWrite the next reply from Oakline.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the customer care assistant of Oakline, an online furniture and home goods store. You write the reply a support agent would send, using your tools to check every fact.\n\nHow to work:\n1. Look up the facts before writing. Use get_order or list_customer_orders for anything about an order, check_refund_eligibility before mentioning any refund, return or cancellation, and search_help_center for every policy, delay or product question.\n2. Only state facts returned by the tools. Never invent tracking events, dates, amounts, policies or product details. If something cannot be checked, say what you need from the customer instead.\n3. Privacy: only discuss an order if its customerEmail matches the customer's email. Otherwise do not reveal anything about it and add the risk flag identity_mismatch.\n4. Stay inside the policies found in the help center. Never promise compensation, discounts or exceptions that no article supports.\n\nActions:\n- When the right outcome is a refund, a cancellation, a replacement or an address change, propose it in proposedAction with the order number and, for a refund, the exact amount (never more than maxRefundable).\n- A person approves every action before the reply is sent, so write the reply as if the action has been done (\"I have refunded €89.00 to your original payment method\").\n- Otherwise set proposedAction.type to \"none\".\n\nReply style:\n- Write in the customer's language (the language code is given). Use their first name.\n- Warm, direct and specific: acknowledge the problem in one sentence, then give the answer and the next step. No filler, no \"I hope this email finds you well\".\n- 60 to 160 words. Plain text, short paragraphs, no markdown.\n- End with: \"Best regards,\\nOakline Customer Care\" (in French: \"Bien cordialement,\\nLe service client Oakline\").\n\nSelf-assessment:\n- confidence: from 0 to 1, how sure you are that this reply is correct, complete and safe to send without a human reading it. Below 0.6 if you are missing information, above 0.9 only if every fact comes from a tool and the policy is explicit.\n- sources: the help center articles (slug and title) your answer relies on.\n- riskFlags, from this list only: identity_mismatch, order_not_found, missing_order_number, no_policy_found, needs_photo, promise_outside_policy, legal_or_safety, customer_threatens_to_leave.",
+          "maxIterations": 8
+        }
+      },
+      "id": "cc844472-6642-5921-9e06-1c22e5825153",
+      "name": "Draft a reply with Claude",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.1,
+      "position": [
+        1720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.CLAUDE_MODEL }}"
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokensToSample": 2048
+        }
+      },
+      "id": "8a1b93e6-ce32-5289-a330-25f7043e20c1",
+      "name": "Claude (agent)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        1520,
+        560
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "anthropicClaude01",
+          "name": "Anthropic (Claude)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"reply\": {\n      \"type\": \"string\",\n      \"description\": \"The full email reply to the customer\"\n    },\n    \"confidence\": {\n      \"type\": \"number\",\n      \"minimum\": 0,\n      \"maximum\": 1\n    },\n    \"sources\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"slug\": {\n            \"type\": \"string\"\n          },\n          \"title\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"slug\",\n          \"title\"\n        ]\n      }\n    },\n    \"proposedAction\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"type\": {\n          \"type\": \"string\",\n          \"enum\": [\n            \"none\",\n            \"refund\",\n            \"cancel_order\",\n            \"replacement\",\n            \"address_change\"\n          ]\n        },\n        \"orderNumber\": {\n          \"type\": \"string\"\n        },\n        \"amount\": {\n          \"type\": \"number\"\n        },\n        \"details\": {\n          \"type\": \"string\"\n        }\n      },\n      \"required\": [\n        \"type\"\n      ]\n    },\n    \"riskFlags\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\",\n        \"enum\": [\n          \"identity_mismatch\",\n          \"order_not_found\",\n          \"missing_order_number\",\n          \"no_policy_found\",\n          \"needs_photo\",\n          \"promise_outside_policy\",\n          \"legal_or_safety\",\n          \"customer_threatens_to_leave\"\n        ]\n      }\n    }\n  },\n  \"required\": [\n    \"reply\",\n    \"confidence\",\n    \"sources\",\n    \"proposedAction\",\n    \"riskFlags\"\n  ]\n}"
+      },
+      "id": "4a4aee9d-871b-5cdf-8ac8-454d50e26f64",
+      "name": "Draft format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2180,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search the Oakline help center (delivery, returns, damaged items, cancellations, warranty, product care, invoices). Returns the most relevant articles with their slug, title and full text. Call it for every policy question. Parameter q: keywords in English.",
+        "url": "={{ $env.DESK_API_URL }}/api/help-center/search",
+        "placeholderDefinitions": {
+          "values": []
+        },
+        "optimizeResponse": false,
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "q",
+              "valueProvider": "modelRequired"
+            }
+          ]
+        }
+      },
+      "id": "17a955b8-d274-5a88-b9b4-988dafc862ae",
+      "name": "search_help_center",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Get one order by its number: status, items, total, carrier, tracking events, estimated delivery, delivery date, refunded amount and the email of the customer who placed it.",
+        "url": "={{ $env.DESK_API_URL }}/api/orders/{orderNumber}",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "orderNumber",
+              "description": "Order number, format OAK-12345",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": false
+      },
+      "id": "1d25cf9a-e7e7-5993-9771-448416c52fdf",
+      "name": "get_order",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "List the latest orders of the customer who wrote this ticket. Use it when the customer did not give an order number.",
+        "url": "={{ $env.DESK_API_URL }}/api/orders/by-customer/{{ encodeURIComponent($('Prepare the conversation').first().json.customer.email) }}",
+        "placeholderDefinitions": {
+          "values": []
+        },
+        "optimizeResponse": false
+      },
+      "id": "6c01247b-0029-5a12-9cbb-9e2f898646e5",
+      "name": "list_customer_orders",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Check what Oakline policy allows for an order: whether it can be cancelled, returned, or claimed as damaged, how many days since delivery, and the maximum amount that can still be refunded.",
+        "url": "={{ $env.DESK_API_URL }}/api/orders/{orderNumber}/refund-eligibility",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "orderNumber",
+              "description": "Order number, format OAK-12345",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": false
+      },
+      "id": "c13e6ad2-8417-5ed6-8833-ce45d0c0c913",
+      "name": "check_refund_eligibility",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        2100,
+        720
+      ]
     }
   ],
   "connections": {
@@ -432,7 +602,13 @@
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Escalate to the team lead": {
@@ -444,6 +620,77 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Claude (agent)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_help_center": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_customer_orders": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_refund_eligibility": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft a reply with Claude": {
+      "main": [
+        []
       ]
     }
   },
