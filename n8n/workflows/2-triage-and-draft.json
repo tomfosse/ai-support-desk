@@ -53,6 +53,22 @@
     },
     {
       "parameters": {
+        "content": "## 4 · Guardrails decide, not the model\nDeterministic rules choose between auto-send and human review: confidence, money, VIP, sentiment, missing sources, reopened tickets.",
+        "height": 150,
+        "width": 1000,
+        "color": 4
+      },
+      "id": "913960a4-0aec-5e06-9acd-e09efcf281e1",
+      "name": "Note guardrails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        -300
+      ]
+    },
+    {
+      "parameters": {
         "inputSource": "passthrough"
       },
       "id": "38f924db-8ddd-5767-bd2c-a84e74f7a7b7",
@@ -499,6 +515,128 @@
         2100,
         720
       ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $json.output;\nconst context = $('Prepare the conversation').item.json;\nconst triage = $('Triage with Claude').item.json.output;\n\nconst minimumConfidence = Number($env.AUTO_SEND_MIN_CONFIDENCE);\nconst autoSendIntents = $env.AUTO_SEND_INTENTS.split(',').map((intent) => intent.trim());\nconst autoSendEnabled = $env.AUTO_SEND_ENABLED === 'true';\nconst euros = (value) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' }).format(value);\n\nconst flagReasons = {\n  identity_mismatch: 'The order belongs to another email address',\n  order_not_found: 'The order could not be found',\n  missing_order_number: 'The customer did not give an order number',\n  no_policy_found: 'No help center policy covers this request',\n  needs_photo: 'A photo of the damage is still needed',\n  promise_outside_policy: 'The reply may promise something outside policy',\n  legal_or_safety: 'Possible safety or legal issue',\n  customer_threatens_to_leave: 'The customer threatens to leave',\n};\n\nconst action = draft.proposedAction?.type && draft.proposedAction.type !== 'none'\n  ? {\n      type: draft.proposedAction.type,\n      orderNumber: draft.proposedAction.orderNumber,\n      amount: draft.proposedAction.amount ?? null,\n      details: draft.proposedAction.details ?? null,\n    }\n  : null;\n\nconst reasons = [];\n\nif (!autoSendEnabled) {\n  reasons.push('Auto-send is switched off');\n}\nif (draft.confidence < minimumConfidence) {\n  reasons.push(`Confidence ${Math.round(draft.confidence * 100)} % is below the ${Math.round(minimumConfidence * 100)} % threshold`);\n}\nif (action) {\n  const amount = action.amount ? ` of ${euros(action.amount)}` : '';\n  const label = action.type.replaceAll('_', ' ');\n  reasons.push(`Proposes a ${label}${amount} on ${action.orderNumber}`);\n}\nif (!autoSendIntents.includes(triage.intent)) {\n  reasons.push(`\"${triage.intent.replaceAll('_', ' ')}\" requests are always reviewed`);\n}\nif (triage.sentiment === 'negative') {\n  reasons.push('The customer is upset');\n}\nif (context.customer.isVip) {\n  reasons.push('VIP customer');\n}\nif (context.reopenCount > 0) {\n  reasons.push('The customer wrote back after a previous answer');\n}\nif (draft.sources.length === 0) {\n  reasons.push('No help center article backs the answer');\n}\nfor (const flag of draft.riskFlags) {\n  reasons.push(flagReasons[flag] ?? flag);\n}\n\nreturn {\n  json: {\n    ticketId: context.ticketId,\n    draft: {\n      body: draft.reply.trim(),\n      confidence: Math.round(draft.confidence * 100) / 100,\n      sources: draft.sources,\n      proposedAction: action,\n      riskFlags: draft.riskFlags,\n      route: reasons.length === 0 ? 'auto_send' : 'review',\n      routeReasons: [...new Set(reasons)],\n    },\n  },\n};\n"
+      },
+      "id": "d831ea58-5f5e-5059-834b-9b54cb811a7d",
+      "name": "Apply the guardrails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2620,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $json.ticketId }}/drafts",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.draft) }}"
+      },
+      "id": "d2524344-cb32-565e-9401-6c2930a5e03c",
+      "name": "Save the draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c9f5b56a-4989-51e2-bf4c-5bdda39de538",
+              "leftValue": "={{ $('Apply the guardrails').item.json.draft.route }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "auto_send"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "ec18bee0-2874-5c3a-bebb-62632097826a",
+      "name": "Safe to send on its own?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "supportReply0003",
+          "mode": "list",
+          "cachedResultName": "Support · 3. Send an approved reply"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "cc3d35a8-213b-5a9b-ba25-3d7a6d8193ce",
+      "name": "Send the reply",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $env.SUPPORT_TEAM_EMAIL }}",
+        "subject": "=[Review] #{{ $('Apply the guardrails').item.json.ticketId }} {{ $('Triage with Claude').item.json.output.summary }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 640px;\">\n<div style=\"padding: 14px 20px; border-radius: 10px 10px 0 0; background: #a15c07; color: #ffffff; font-size: 17px; font-weight: 600;\">A draft is waiting for your review</div>\n<div style=\"padding: 20px; border: 1px solid #e4e2dc; border-top: none; border-radius: 0 0 10px 10px;\">\n<p>Claude drafted a reply but the guardrails held it back:</p>\n<ul>{{ $('Apply the guardrails').item.json.draft.routeReasons.map((reason) => '<li>' + reason + '</li>').join('') }}</ul>\n<table style=\"border-collapse: collapse; margin: 12px 0;\"><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Customer</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Prepare the conversation').item.json.customer.name }}{{ $('Prepare the conversation').item.json.customer.isVip ? ' · VIP' : '' }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Summary</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Triage with Claude').item.json.output.summary }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Priority</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Triage with Claude').item.json.output.priority }}, reply due {{ DateTime.fromISO($('Save the triage').item.json.slaDueAt).setZone('Europe/Paris').toFormat('dd LLL, HH:mm') }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Confidence</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ Math.round($('Apply the guardrails').item.json.draft.confidence * 100) }} %</td></tr></table>\n<p style=\"margin: 24px 0 8px;\"><a href=\"{{ $env.DESK_PUBLIC_URL }}/#ticket-{{ $('Apply the guardrails').item.json.ticketId }}\" style=\"display: inline-block; padding: 11px 20px; border-radius: 8px; background: #a15c07; color: #ffffff; font-weight: 600; text-decoration: none;\">Review the draft</a></p>\n<p style=\"margin-top: 24px; color: #66706c; font-size: 12px;\">Sent by the Oakline support automation (n8n + Claude).</p>\n</div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "aed96073-aa74-595c-ab96-a9019451bc6a",
+      "name": "Ask the team to review",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3320,
+        400
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
     }
   ],
   "connections": {
@@ -690,7 +828,53 @@
     },
     "Draft a reply with Claude": {
       "main": [
-        []
+        [
+          {
+            "node": "Apply the guardrails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply the guardrails": {
+      "main": [
+        [
+          {
+            "node": "Save the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the draft": {
+      "main": [
+        [
+          {
+            "node": "Safe to send on its own?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe to send on its own?": {
+      "main": [
+        [
+          {
+            "node": "Send the reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask the team to review",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
