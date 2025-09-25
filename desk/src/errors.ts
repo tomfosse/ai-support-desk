@@ -9,3 +9,9 @@ export class ConflictError extends Error {
     super(message);
   }
 }
+
+export class AutomationUnavailableError extends Error {
+  constructor(readonly webhook: string, cause?: unknown) {
+    super(`n8n webhook "${webhook}" could not be reached`, { cause });
+  }
+}

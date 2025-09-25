@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { startWorkflow } from "../automation.js";
 import { inTransaction, pool } from "../db.js";
 import { ConflictError, NotFoundError } from "../errors.js";
 import { recordEvent } from "../events.js";
@@ -26,6 +27,17 @@ const newDraftSchema = z.object({
 });
 
 const draftIdSchema = z.coerce.number().int().positive();
+
+const approvalSchema = z.object({
+  reviewer: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(10_000).optional(),
+  applyAction: z.boolean().default(true),
+});
+
+const rejectionSchema = z.object({
+  reviewer: z.string().trim().min(1).max(200),
+  reason: z.string().trim().min(1).max(1_000),
+});
 
 ticketDraftsRouter.post("/", async (req, res) => {
   const ticketId = ticketIdSchema.parse((req.params as { id: string }).id);
@@ -83,4 +95,66 @@ draftsRouter.get("/:id", async (req, res) => {
     throw new NotFoundError("draft");
   }
   res.json(rows[0]);
+});
+
+draftsRouter.post("/:id/approve", async (req, res) => {
+  const draftId = draftIdSchema.parse(req.params.id);
+  const { reviewer, body, applyAction } = approvalSchema.parse(req.body);
+
+  await inTransaction(async (client) => {
+    const { rows } = await client.query(
+      `update drafts
+       set status = 'approved', final_body = coalesce($2, body), apply_action = $3, reviewed_by = $4, decided_at = now()
+       where id = $1 and status = 'pending'
+       returning ticket_id, body <> coalesce($2, body) as edited`,
+      [draftId, body ?? null, applyAction, reviewer],
+    );
+    if (!rows[0]) {
+      throw new ConflictError("draft_decided", "This draft has already been reviewed");
+    }
+    await recordEvent(client, rows[0].ticket_id, "draft_approved", reviewer, rows[0].edited ? "Edited before sending" : null);
+  });
+
+  await startWorkflow("send-reply", { draftId });
+  res.status(202).json({ ok: true });
+});
+
+draftsRouter.post("/:id/reject", async (req, res) => {
+  const draftId = draftIdSchema.parse(req.params.id);
+  const { reviewer, reason } = rejectionSchema.parse(req.body);
+
+  await inTransaction(async (client) => {
+    const { rows } = await client.query(
+      `update drafts set status = 'rejected', reviewed_by = $2, decided_at = now()
+       where id = $1 and status = 'pending'
+       returning ticket_id`,
+      [draftId, reviewer],
+    );
+    if (!rows[0]) {
+      throw new ConflictError("draft_decided", "This draft has already been reviewed");
+    }
+    const ticketId = rows[0].ticket_id;
+    await client.query(
+      `update tickets set status = 'triaged', assignee = $2, updated_at = now() where id = $1`,
+      [ticketId, reviewer],
+    );
+    await client.query(
+      `insert into messages (ticket_id, direction, author, body) values ($1, 'internal', $2, $3)`,
+      [ticketId, reviewer, `Draft rejected: ${reason}`],
+    );
+    await recordEvent(client, ticketId, "draft_rejected", reviewer, reason);
+  });
+
+  res.json({ ok: true });
+});
+
+draftsRouter.post("/:id/sent", async (req, res) => {
+  const { rowCount } = await pool.query(
+    `update drafts set status = 'sent', decided_at = coalesce(decided_at, now()) where id = $1 and status in ('pending', 'approved')`,
+    [draftIdSchema.parse(req.params.id)],
+  );
+  if (!rowCount) {
+    throw new ConflictError("draft_not_sendable", "Only pending or approved drafts can be marked as sent");
+  }
+  res.json({ ok: true });
 });
