@@ -1,0 +1,315 @@
+{
+  "id": "supportReply0003",
+  "name": "Support · 3. Send an approved reply",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Send, act, record\nRuns for drafts the guardrails let through and for drafts an agent approved in the desk. Approved refunds are executed first, then the email goes out and the ticket is updated.",
+        "height": 150,
+        "width": 1660,
+        "color": 7
+      },
+      "id": "6cb58341-e2b3-5d59-bff7-aee39eca6c5d",
+      "name": "Note reply",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "a32b0df4-372c-5704-afcd-af3cabb38703",
+      "name": "Auto-sent draft",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send-reply",
+        "options": {}
+      },
+      "id": "966a182a-6090-52d5-b72c-0645ee546ea8",
+      "name": "Draft approved in the desk",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "d03cd9ca-93e6-52c5-a37a-a71a1fc93c54"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ac9e3614-ce03-53be-b678-0c9e52316533",
+              "name": "draftId",
+              "value": "={{ $json.body?.draftId ?? $json.draftId ?? $json.id }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7bb2125d-ccc3-5107-aa77-0d8f178bc578",
+      "name": "Which draft?",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DESK_API_URL }}/api/drafts/{{ $json.draftId }}",
+        "options": {}
+      },
+      "id": "5b753e2e-bbb4-5236-beba-cbf599779da8",
+      "name": "Load the draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b76cdc35-44b3-58de-b60e-a49dbbfe79ab",
+              "leftValue": "={{ $json.applyAction }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "85f51532-5aad-578c-9814-3b9dd95238aa",
+              "leftValue": "={{ $json.proposedAction?.type }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "refund"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "04a44dc8-7f09-56a7-a29a-815d1deacc6e",
+      "name": "Approved refund to execute?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/refunds",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ orderNumber: $json.proposedAction.orderNumber, ticketId: $json.ticketId, amount: $json.proposedAction.amount, reason: $json.proposedAction.details || 'Approved in the support desk', approvedBy: $json.reviewedBy }) }}"
+      },
+      "id": "004dab24-9baf-5a9f-9ac2-a4962792a9f8",
+      "name": "Issue the refund",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $('Load the draft').item.json.customerName }} <{{ $('Load the draft').item.json.customerEmail }}>",
+        "subject": "=Re: {{ $('Load the draft').item.json.subject }} [Oakline #{{ $('Load the draft').item.json.ticketId }}]",
+        "emailFormat": "text",
+        "text": "={{ $('Load the draft').item.json.finalBody ?? $('Load the draft').item.json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "replyTo": "={{ $env.SUPPORT_SENDER }}"
+        }
+      },
+      "id": "7a3c42d2-5b62-5d48-8875-d7727408fb79",
+      "name": "Email the customer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        100
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $('Load the draft').item.json.ticketId }}/replies",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $('Load the draft').item.json.finalBody ?? $('Load the draft').item.json.body, author: $('Load the draft').item.json.reviewedBy ?? 'Claude (Oakline assistant)', handledBy: $('Load the draft').item.json.reviewedBy ? 'agent' : 'ai', emailMessageId: $('Email the customer').item.json.messageId }) }}"
+      },
+      "id": "f45661bf-01d5-5070-9b40-1c391b4295b0",
+      "name": "Record the reply on the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/drafts/{{ $('Load the draft').item.json.id }}/sent",
+        "options": {}
+      },
+      "id": "b00549fd-6808-5638-89e6-3868329d672a",
+      "name": "Mark the draft as sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1620,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Auto-sent draft": {
+      "main": [
+        [
+          {
+            "node": "Which draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft approved in the desk": {
+      "main": [
+        [
+          {
+            "node": "Which draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which draft?": {
+      "main": [
+        [
+          {
+            "node": "Load the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load the draft": {
+      "main": [
+        [
+          {
+            "node": "Approved refund to execute?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved refund to execute?": {
+      "main": [
+        [
+          {
+            "node": "Issue the refund",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issue the refund": {
+      "main": [
+        [
+          {
+            "node": "Email the customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email the customer": {
+      "main": [
+        [
+          {
+            "node": "Record the reply on the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record the reply on the ticket": {
+      "main": [
+        [
+          {
+            "node": "Mark the draft as sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "supportAlerts000"
+  },
+  "pinData": {}
+}
