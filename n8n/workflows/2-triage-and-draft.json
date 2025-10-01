@@ -1,0 +1,888 @@
+{
+  "id": "supportTriage002",
+  "name": "Support · 2. Triage and draft with Claude",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1 · Understand\nClaude reads the conversation and returns a structured triage: intent, priority, sentiment, language, summary. The desk derives the SLA from the priority.",
+        "height": 150,
+        "width": 1060,
+        "color": 6
+      },
+      "id": "f7b4d4f4-df37-53c5-a98e-963d8394f757",
+      "name": "Note triage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Route\nSpam is closed, thank-you notes are resolved, safety and legal issues go straight to the team lead. Everything else gets a draft.",
+        "height": 150,
+        "width": 560,
+        "color": 7
+      },
+      "id": "7f788887-9058-59fa-9a3e-e3de5bf34213",
+      "name": "Note routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 · Draft with tools\nThe agent checks orders, refund eligibility and the help center before writing. It proposes actions (refunds, cancellations) but never executes them.",
+        "height": 150,
+        "width": 880,
+        "color": 5
+      },
+      "id": "b60e5223-296c-5beb-b0fd-14211f8b264f",
+      "name": "Note agent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 · Guardrails decide, not the model\nDeterministic rules choose between auto-send and human review: confidence, money, VIP, sentiment, missing sources, reopened tickets.",
+        "height": 150,
+        "width": 1000,
+        "color": 4
+      },
+      "id": "913960a4-0aec-5e06-9acd-e09efcf281e1",
+      "name": "Note guardrails",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "38f924db-8ddd-5767-bd2c-a84e74f7a7b7",
+      "name": "Ticket received",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $json.ticketId }}",
+        "options": {}
+      },
+      "id": "abc8aa56-8d82-53c4-8852-7a34c2baff09",
+      "name": "Load the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ticket = $json;\nconst customer = ticket.customer;\n\nconst transcript = ticket.messages\n  .filter((message) => message.direction !== 'internal')\n  .map((message) => {\n    const who = message.direction === 'inbound' ? `Customer (${customer.name})` : 'Oakline';\n    const when = DateTime.fromISO(message.createdAt).setZone('Europe/Paris').toFormat('dd LLL yyyy HH:mm');\n    return `[${when}] ${who}:\\n${message.body}`;\n  })\n  .join('\\n\\n---\\n\\n');\n\nreturn {\n  json: {\n    ticketId: ticket.id,\n    subject: ticket.subject,\n    channel: ticket.channel,\n    customer,\n    reopenCount: ticket.reopenCount,\n    knownOrderNumber: ticket.orderNumber,\n    transcript,\n    today: $now.setZone('Europe/Paris').toFormat('cccc d LLLL yyyy'),\n  },\n};\n"
+      },
+      "id": "c3ec4363-96ae-57a1-b4a5-20c454eed6e6",
+      "name": "Prepare the conversation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer: {{ $json.customer.name }} <{{ $json.customer.email }}>{{ $json.customer.isVip ? ' (VIP customer)' : '' }}\nPrevious replies from us that the customer answered again: {{ $json.reopenCount }}\nSubject: {{ $json.subject }}\n\nConversation:\n{{ $json.transcript }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You triage incoming customer messages for Oakline, an online furniture and home goods store shipping to France and the United Kingdom.\n\nRead the whole conversation, focusing on the latest customer message, and classify it.\n\nintent:\n- order_status: where is my order, delivery date, tracking\n- damaged_item: an item arrived broken, faulty, missing parts\n- return_refund: wants to return an item or get money back (not damaged)\n- cancel_or_change: cancel an order or change its address, colour or quantity\n- product_question: materials, dimensions, care, availability, before or after buying\n- billing: invoices, payments, promo codes, VAT\n- complaint: unhappy with the service as a whole, repeated failures, wants to escalate\n- safety_or_legal: injury, fire or electrical hazard, lawyer, legal action, chargeback, consumer protection authority\n- thanks: only thanks the team or confirms the issue is solved, no new question\n- spam: marketing, SEO offers, phishing, anything not from a real customer\n- other: anything else\n\npriority:\n- urgent: safety_or_legal, or an injury, or a chargeback threat\n- high: damaged item, delivery late by several days, an angry customer, a VIP customer with a problem, a customer writing again about the same issue\n- normal: most requests\n- low: thanks, spam, general product questions\n\nsentiment: negative, neutral or positive, judged on the latest customer message.\nlanguage: ISO 639-1 code of the latest customer message (en, fr, ...).\nsummary: one factual sentence in English, at most 25 words, written for a support agent scanning a queue.\norderNumber: the order number mentioned in the conversation (format OAK-12345), or an empty string."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "871500a2-6097-5f1a-964d-6fc9f61afddd",
+      "name": "Triage with Claude",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.CLAUDE_MODEL }}"
+        },
+        "options": {
+          "temperature": 0,
+          "maxTokensToSample": 512
+        }
+      },
+      "id": "f52292ce-5f77-511c-b929-3106497a0946",
+      "name": "Claude (triage)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        600,
+        220
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "anthropicClaude01",
+          "name": "Anthropic (Claude)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"intent\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"order_status\",\n        \"damaged_item\",\n        \"return_refund\",\n        \"cancel_or_change\",\n        \"product_question\",\n        \"billing\",\n        \"complaint\",\n        \"safety_or_legal\",\n        \"thanks\",\n        \"spam\",\n        \"other\"\n      ]\n    },\n    \"priority\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"urgent\",\n        \"high\",\n        \"normal\",\n        \"low\"\n      ]\n    },\n    \"sentiment\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"negative\",\n        \"neutral\",\n        \"positive\"\n      ]\n    },\n    \"language\": {\n      \"type\": \"string\",\n      \"description\": \"ISO 639-1 code, for example en or fr\"\n    },\n    \"summary\": {\n      \"type\": \"string\"\n    },\n    \"orderNumber\": {\n      \"type\": \"string\",\n      \"description\": \"OAK-12345 or an empty string\"\n    }\n  },\n  \"required\": [\n    \"intent\",\n    \"priority\",\n    \"sentiment\",\n    \"language\",\n    \"summary\",\n    \"orderNumber\"\n  ]\n}"
+      },
+      "id": "67649d48-e0ba-5855-bb35-21ccbbda8152",
+      "name": "Triage format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        780,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $('Prepare the conversation').item.json.ticketId }}/triage",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ...$json.output, orderNumber: $json.output.orderNumber || $('Prepare the conversation').item.json.knownOrderNumber || null }) }}"
+      },
+      "id": "dd39862b-2998-50cc-9fcc-f0f2d262ef5e",
+      "name": "Save the triage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b8a54232-9d2e-513d-a346-620ba3e9cffe",
+                    "leftValue": "={{ $('Triage with Claude').item.json.output.intent }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "spam"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Spam"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "399ccf79-056d-5301-859a-bd6ed867e407",
+                    "leftValue": "={{ $('Triage with Claude').item.json.output.intent }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "thanks"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Thanks"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9f547c41-459b-5b14-ae81-6d6bf0305ad6",
+                    "leftValue": "={{ $('Triage with Claude').item.json.output.intent }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "safety_or_legal"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Safety or legal"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Everything else"
+        }
+      },
+      "id": "65401fa6-2545-5d02-862d-2cacc3336bff",
+      "name": "Route by intent",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $('Prepare the conversation').item.json.ticketId }}/status",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'closed', actor: 'Claude', detail: 'Filtered as spam, no reply sent' }) }}"
+      },
+      "id": "6a065937-f943-545e-98b8-d68929af81e0",
+      "name": "Close as spam",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $('Prepare the conversation').item.json.ticketId }}/status",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'resolved', actor: 'Claude', detail: 'Customer confirmed the issue is solved' }) }}"
+      },
+      "id": "c8460ccd-7d65-5f46-ade9-7287bc508004",
+      "name": "Resolve without replying",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $('Prepare the conversation').item.json.ticketId }}/escalate",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reason: 'Safety or legal issue, no AI reply', assignee: $env.TEAM_LEAD_NAME, actor: 'Claude' }) }}"
+      },
+      "id": "5ee7b0ab-0727-5f9a-a35e-4475254bdb31",
+      "name": "Escalate to the team lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $env.TEAM_LEAD_EMAIL }}",
+        "subject": "=[Urgent] #{{ $('Prepare the conversation').item.json.ticketId }} {{ $('Triage with Claude').item.json.output.summary }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 640px;\">\n<div style=\"padding: 14px 20px; border-radius: 10px 10px 0 0; background: #b42318; color: #ffffff; font-size: 17px; font-weight: 600;\">Urgent: safety or legal issue</div>\n<div style=\"padding: 20px; border: 1px solid #e4e2dc; border-top: none; border-radius: 0 0 10px 10px;\">\n<p>Claude flagged a ticket that must be handled by a person today. No automatic reply was sent.</p>\n<table style=\"border-collapse: collapse; margin: 12px 0;\"><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Customer</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Prepare the conversation').item.json.customer.name }} ({{ $('Prepare the conversation').item.json.customer.email }}){{ $('Prepare the conversation').item.json.customer.isVip ? ' · VIP' : '' }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Subject</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Prepare the conversation').item.json.subject }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Summary</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Triage with Claude').item.json.output.summary }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Order</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Triage with Claude').item.json.output.orderNumber || 'not mentioned' }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Reply due</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ DateTime.fromISO($('Save the triage').item.json.slaDueAt).setZone('Europe/Paris').toFormat('HH:mm') }} (1 hour SLA)</td></tr></table>\n<p style=\"margin: 24px 0 8px;\"><a href=\"{{ $env.DESK_PUBLIC_URL }}/#ticket-{{ $('Prepare the conversation').item.json.ticketId }}\" style=\"display: inline-block; padding: 11px 20px; border-radius: 8px; background: #b42318; color: #ffffff; font-weight: 600; text-decoration: none;\">Open ticket #{{ $('Prepare the conversation').item.json.ticketId }}</a></p>\n<p style=\"margin-top: 24px; color: #66706c; font-size: 12px;\">Sent by the Oakline support automation (n8n + Claude).</p>\n</div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7ea57f81-609c-5160-8156-bf0641588b7a",
+      "name": "Alert the team lead",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1740,
+        60
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Today is {{ $('Prepare the conversation').item.json.today }}.\n\nCustomer: {{ $('Prepare the conversation').item.json.customer.name }} <{{ $('Prepare the conversation').item.json.customer.email }}>{{ $('Prepare the conversation').item.json.customer.isVip ? ' (VIP customer)' : '' }}\nLanguage to reply in: {{ $('Triage with Claude').item.json.output.language }}\nTriage: {{ $('Triage with Claude').item.json.output.intent }}, {{ $('Triage with Claude').item.json.output.priority }} priority, {{ $('Triage with Claude').item.json.output.sentiment }} sentiment\nOrder mentioned: {{ $('Triage with Claude').item.json.output.orderNumber || $('Prepare the conversation').item.json.knownOrderNumber || 'none' }}\nSubject: {{ $('Prepare the conversation').item.json.subject }}\n\nConversation (oldest first):\n{{ $('Prepare the conversation').item.json.transcript }}\n\nWrite the next reply from Oakline.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the customer care assistant of Oakline, an online furniture and home goods store. You write the reply a support agent would send, using your tools to check every fact.\n\nHow to work:\n1. Look up the facts before writing. Use get_order or list_customer_orders for anything about an order, check_refund_eligibility before mentioning any refund, return or cancellation, and search_help_center for every policy, delay or product question.\n2. Only state facts returned by the tools. Never invent tracking events, dates, amounts, policies or product details. If something cannot be checked, say what you need from the customer instead.\n3. Privacy: only discuss an order if its customerEmail matches the customer's email. Otherwise do not reveal anything about it and add the risk flag identity_mismatch.\n4. Stay inside the policies found in the help center. Never promise compensation, discounts or exceptions that no article supports.\n\nActions:\n- When the right outcome is a refund, a cancellation, a replacement or an address change, propose it in proposedAction with the order number and, for a refund, the exact amount (never more than maxRefundable).\n- A person approves every action before the reply is sent, so write the reply as if the action has been done (\"I have refunded €89.00 to your original payment method\").\n- Otherwise set proposedAction.type to \"none\".\n\nReply style:\n- Write in the customer's language (the language code is given). Use their first name.\n- Warm, direct and specific: acknowledge the problem in one sentence, then give the answer and the next step. No filler, no \"I hope this email finds you well\".\n- 60 to 160 words. Plain text, short paragraphs, no markdown.\n- End with: \"Best regards,\\nOakline Customer Care\" (in French: \"Bien cordialement,\\nLe service client Oakline\").\n\nSelf-assessment:\n- confidence: from 0 to 1, how sure you are that this reply is correct, complete and safe to send without a human reading it. Below 0.6 if you are missing information, above 0.9 only if every fact comes from a tool and the policy is explicit.\n- sources: the help center articles (slug and title) your answer relies on.\n- riskFlags, from this list only: identity_mismatch, order_not_found, missing_order_number, no_policy_found, needs_photo, promise_outside_policy, legal_or_safety, customer_threatens_to_leave.",
+          "maxIterations": 8
+        }
+      },
+      "id": "cc844472-6642-5921-9e06-1c22e5825153",
+      "name": "Draft a reply with Claude",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.1,
+      "position": [
+        1720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.CLAUDE_MODEL }}"
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokensToSample": 2048
+        }
+      },
+      "id": "8a1b93e6-ce32-5289-a330-25f7043e20c1",
+      "name": "Claude (agent)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        1520,
+        560
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "anthropicClaude01",
+          "name": "Anthropic (Claude)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"reply\": {\n      \"type\": \"string\",\n      \"description\": \"The full email reply to the customer\"\n    },\n    \"confidence\": {\n      \"type\": \"number\",\n      \"minimum\": 0,\n      \"maximum\": 1\n    },\n    \"sources\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"slug\": {\n            \"type\": \"string\"\n          },\n          \"title\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"slug\",\n          \"title\"\n        ]\n      }\n    },\n    \"proposedAction\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"type\": {\n          \"type\": \"string\",\n          \"enum\": [\n            \"none\",\n            \"refund\",\n            \"cancel_order\",\n            \"replacement\",\n            \"address_change\"\n          ]\n        },\n        \"orderNumber\": {\n          \"type\": \"string\"\n        },\n        \"amount\": {\n          \"type\": \"number\"\n        },\n        \"details\": {\n          \"type\": \"string\"\n        }\n      },\n      \"required\": [\n        \"type\"\n      ]\n    },\n    \"riskFlags\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"string\",\n        \"enum\": [\n          \"identity_mismatch\",\n          \"order_not_found\",\n          \"missing_order_number\",\n          \"no_policy_found\",\n          \"needs_photo\",\n          \"promise_outside_policy\",\n          \"legal_or_safety\",\n          \"customer_threatens_to_leave\"\n        ]\n      }\n    }\n  },\n  \"required\": [\n    \"reply\",\n    \"confidence\",\n    \"sources\",\n    \"proposedAction\",\n    \"riskFlags\"\n  ]\n}"
+      },
+      "id": "4a4aee9d-871b-5cdf-8ac8-454d50e26f64",
+      "name": "Draft format",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2180,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search the Oakline help center (delivery, returns, damaged items, cancellations, warranty, product care, invoices). Returns the most relevant articles with their slug, title and full text. Call it for every policy question. Parameter q: keywords in English.",
+        "url": "={{ $env.DESK_API_URL }}/api/help-center/search",
+        "placeholderDefinitions": {
+          "values": []
+        },
+        "optimizeResponse": false,
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "parametersQuery": {
+          "values": [
+            {
+              "name": "q",
+              "valueProvider": "modelRequired"
+            }
+          ]
+        }
+      },
+      "id": "17a955b8-d274-5a88-b9b4-988dafc862ae",
+      "name": "search_help_center",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Get one order by its number: status, items, total, carrier, tracking events, estimated delivery, delivery date, refunded amount and the email of the customer who placed it.",
+        "url": "={{ $env.DESK_API_URL }}/api/orders/{orderNumber}",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "orderNumber",
+              "description": "Order number, format OAK-12345",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": false
+      },
+      "id": "1d25cf9a-e7e7-5993-9771-448416c52fdf",
+      "name": "get_order",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "List the latest orders of the customer who wrote this ticket. Use it when the customer did not give an order number.",
+        "url": "={{ $env.DESK_API_URL }}/api/orders/by-customer/{{ encodeURIComponent($('Prepare the conversation').first().json.customer.email) }}",
+        "placeholderDefinitions": {
+          "values": []
+        },
+        "optimizeResponse": false
+      },
+      "id": "6c01247b-0029-5a12-9cbb-9e2f898646e5",
+      "name": "list_customer_orders",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "toolDescription": "Check what Oakline policy allows for an order: whether it can be cancelled, returned, or claimed as damaged, how many days since delivery, and the maximum amount that can still be refunded.",
+        "url": "={{ $env.DESK_API_URL }}/api/orders/{orderNumber}/refund-eligibility",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "orderNumber",
+              "description": "Order number, format OAK-12345",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": false
+      },
+      "id": "c13e6ad2-8417-5ed6-8833-ce45d0c0c913",
+      "name": "check_refund_eligibility",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        2100,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const draft = $json.output;\nconst context = $('Prepare the conversation').item.json;\nconst triage = $('Triage with Claude').item.json.output;\n\nconst minimumConfidence = Number($env.AUTO_SEND_MIN_CONFIDENCE);\nconst autoSendIntents = $env.AUTO_SEND_INTENTS.split(',').map((intent) => intent.trim());\nconst autoSendEnabled = $env.AUTO_SEND_ENABLED === 'true';\nconst euros = (value) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' }).format(value);\n\nconst flagReasons = {\n  identity_mismatch: 'The order belongs to another email address',\n  order_not_found: 'The order could not be found',\n  missing_order_number: 'The customer did not give an order number',\n  no_policy_found: 'No help center policy covers this request',\n  needs_photo: 'A photo of the damage is still needed',\n  promise_outside_policy: 'The reply may promise something outside policy',\n  legal_or_safety: 'Possible safety or legal issue',\n  customer_threatens_to_leave: 'The customer threatens to leave',\n};\n\nconst action = draft.proposedAction?.type && draft.proposedAction.type !== 'none'\n  ? {\n      type: draft.proposedAction.type,\n      orderNumber: draft.proposedAction.orderNumber,\n      amount: draft.proposedAction.amount ?? null,\n      details: draft.proposedAction.details ?? null,\n    }\n  : null;\n\nconst reasons = [];\n\nif (!autoSendEnabled) {\n  reasons.push('Auto-send is switched off');\n}\nif (draft.confidence < minimumConfidence) {\n  reasons.push(`Confidence ${Math.round(draft.confidence * 100)} % is below the ${Math.round(minimumConfidence * 100)} % threshold`);\n}\nif (action) {\n  const amount = action.amount ? ` of ${euros(action.amount)}` : '';\n  const label = action.type.replaceAll('_', ' ');\n  reasons.push(`Proposes ${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}${amount} on ${action.orderNumber}`);\n}\nif (!autoSendIntents.includes(triage.intent)) {\n  reasons.push(`\"${triage.intent.replaceAll('_', ' ')}\" requests are always reviewed`);\n}\nif (triage.sentiment === 'negative') {\n  reasons.push('The customer is upset');\n}\nif (context.customer.isVip) {\n  reasons.push('VIP customer');\n}\nif (context.reopenCount > 0) {\n  reasons.push('The customer wrote back after a previous answer');\n}\nif (draft.sources.length === 0) {\n  reasons.push('No help center article backs the answer');\n}\nfor (const flag of draft.riskFlags) {\n  reasons.push(flagReasons[flag] ?? flag);\n}\n\nreturn {\n  json: {\n    ticketId: context.ticketId,\n    draft: {\n      body: draft.reply.trim(),\n      confidence: Math.round(draft.confidence * 100) / 100,\n      sources: draft.sources,\n      proposedAction: action,\n      riskFlags: draft.riskFlags,\n      route: reasons.length === 0 ? 'auto_send' : 'review',\n      routeReasons: [...new Set(reasons)],\n    },\n  },\n};\n"
+      },
+      "id": "d831ea58-5f5e-5059-834b-9b54cb811a7d",
+      "name": "Apply the guardrails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2620,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $json.ticketId }}/drafts",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.draft) }}"
+      },
+      "id": "d2524344-cb32-565e-9401-6c2930a5e03c",
+      "name": "Save the draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c9f5b56a-4989-51e2-bf4c-5bdda39de538",
+              "leftValue": "={{ $('Apply the guardrails').item.json.draft.route }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "auto_send"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "ec18bee0-2874-5c3a-bebb-62632097826a",
+      "name": "Safe to send on its own?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "supportReply0003",
+          "mode": "list",
+          "cachedResultName": "Support · 3. Send an approved reply"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "cc3d35a8-213b-5a9b-ba25-3d7a6d8193ce",
+      "name": "Send the reply",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $env.SUPPORT_TEAM_EMAIL }}",
+        "subject": "=[Review] #{{ $('Apply the guardrails').item.json.ticketId }} {{ $('Triage with Claude').item.json.output.summary }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 640px;\">\n<div style=\"padding: 14px 20px; border-radius: 10px 10px 0 0; background: #a15c07; color: #ffffff; font-size: 17px; font-weight: 600;\">A draft is waiting for your review</div>\n<div style=\"padding: 20px; border: 1px solid #e4e2dc; border-top: none; border-radius: 0 0 10px 10px;\">\n<p>Claude drafted a reply but the guardrails held it back:</p>\n<ul>{{ $('Apply the guardrails').item.json.draft.routeReasons.map((reason) => '<li>' + reason + '</li>').join('') }}</ul>\n<table style=\"border-collapse: collapse; margin: 12px 0;\"><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Customer</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Prepare the conversation').item.json.customer.name }}{{ $('Prepare the conversation').item.json.customer.isVip ? ' · VIP' : '' }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Summary</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Triage with Claude').item.json.output.summary }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Priority</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Triage with Claude').item.json.output.priority }}, reply due {{ DateTime.fromISO($('Save the triage').item.json.slaDueAt).setZone('Europe/Paris').toFormat('dd LLL, HH:mm') }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Confidence</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ Math.round($('Apply the guardrails').item.json.draft.confidence * 100) }} %</td></tr></table>\n<p style=\"margin: 24px 0 8px;\"><a href=\"{{ $env.DESK_PUBLIC_URL }}/#ticket-{{ $('Apply the guardrails').item.json.ticketId }}\" style=\"display: inline-block; padding: 11px 20px; border-radius: 8px; background: #a15c07; color: #ffffff; font-weight: 600; text-decoration: none;\">Review the draft</a></p>\n<p style=\"margin-top: 24px; color: #66706c; font-size: 12px;\">Sent by the Oakline support automation (n8n + Claude).</p>\n</div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "aed96073-aa74-595c-ab96-a9019451bc6a",
+      "name": "Ask the team to review",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3320,
+        400
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Ticket received": {
+      "main": [
+        [
+          {
+            "node": "Load the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load the ticket": {
+      "main": [
+        [
+          {
+            "node": "Prepare the conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare the conversation": {
+      "main": [
+        [
+          {
+            "node": "Triage with Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage with Claude": {
+      "main": [
+        [
+          {
+            "node": "Save the triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the triage": {
+      "main": [
+        [
+          {
+            "node": "Route by intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude (triage)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Triage with Claude",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Triage with Claude",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by intent": {
+      "main": [
+        [
+          {
+            "node": "Close as spam",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resolve without replying",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escalate to the team lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate to the team lead": {
+      "main": [
+        [
+          {
+            "node": "Alert the team lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude (agent)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft format": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_help_center": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_customer_orders": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_refund_eligibility": {
+      "ai_tool": [
+        [
+          {
+            "node": "Draft a reply with Claude",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft a reply with Claude": {
+      "main": [
+        [
+          {
+            "node": "Apply the guardrails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply the guardrails": {
+      "main": [
+        [
+          {
+            "node": "Save the draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the draft": {
+      "main": [
+        [
+          {
+            "node": "Safe to send on its own?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe to send on its own?": {
+      "main": [
+        [
+          {
+            "node": "Send the reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask the team to review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "supportAlerts000"
+  },
+  "pinData": {}
+}

@@ -40,6 +40,7 @@ services:
     entrypoint: ["/bin/sh", "/bootstrap/bootstrap.sh"]
     environment:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       GENERIC_TIMEZONE: Europe/Paris
       TZ: Europe/Paris
       WEBHOOK_URL: http://localhost:5678/
@@ -53,10 +54,15 @@ services:
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
       DESK_API_URL: http://desk:3000
       DESK_PUBLIC_URL: http://localhost:3000
+      CLAUDE_MODEL: ${CLAUDE_MODEL}
       SUPPORT_SENDER: ${SUPPORT_SENDER}
       SUPPORT_TEAM_EMAIL: ${SUPPORT_TEAM_EMAIL}
+      TEAM_LEAD_NAME: ${TEAM_LEAD_NAME}
       TEAM_LEAD_EMAIL: ${TEAM_LEAD_EMAIL}
       OPS_EMAIL: ${OPS_EMAIL}
+      AUTO_SEND_ENABLED: ${AUTO_SEND_ENABLED}
+      AUTO_SEND_MIN_CONFIDENCE: ${AUTO_SEND_MIN_CONFIDENCE}
+      AUTO_SEND_INTENTS: ${AUTO_SEND_INTENTS}
     volumes:
       - n8n-data:/home/node/.n8n
       - ./n8n:/bootstrap:ro
