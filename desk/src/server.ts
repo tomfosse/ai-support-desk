@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler } from "express";
+import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
 import { config } from "./config.js";
 import { pool } from "./db.js";
@@ -8,6 +9,8 @@ import { helpCenterRouter } from "./help-center/routes.js";
 import { ordersRouter } from "./orders/routes.js";
 import { refundsRouter } from "./refunds/routes.js";
 import { ticketsRouter } from "./tickets/routes.js";
+
+const publicDir = fileURLToPath(new URL("../public", import.meta.url));
 
 const app = express();
 
@@ -24,6 +27,8 @@ app.use("/api/drafts", draftsRouter);
 app.use("/api/orders", ordersRouter);
 app.use("/api/refunds", refundsRouter);
 app.use("/api/help-center", helpCenterRouter);
+
+app.use(express.static(publicDir));
 
 const handleErrors: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof ZodError) {
