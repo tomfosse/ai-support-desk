@@ -419,8 +419,10 @@ $("#detail").addEventListener("click", async (event) => {
   }
 });
 
+window.addEventListener("hashchange", selectFromHash);
+
 $("#agent").innerHTML = `<span class="avatar">MC</span><div><strong>${reviewer}</strong><span>Support lead</span></div>`;
 
 await refresh();
 selectFromHash();
-setInterval(refresh, 1000);
+setInterval(refresh, 10000);
