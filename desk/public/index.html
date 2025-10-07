@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Oakline · Support desk</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">O</span>
+        <div>
+          <strong>Oakline Support</strong>
+          <span class="brand-sub">AI-assisted inbox</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="agent" id="agent"></div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="inbox">
+        <nav class="views" id="views"></nav>
+        <ol class="ticket-list" id="ticket-list"></ol>
+      </aside>
+      <section class="detail" id="detail">
+        <div class="empty-state">
+          <p>Select a ticket to see the conversation, Claude's triage and its draft reply.</p>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
