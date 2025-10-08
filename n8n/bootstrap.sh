@@ -20,7 +20,7 @@ unset ANTHROPIC_API_KEY
 
 n8n import:workflow --separate --input=/bootstrap/workflows
 
-for workflow in supportIntake001 supportReply0003; do
+for workflow in supportIntake001 supportReply0003 supportSlaWatch4; do
   n8n update:workflow --id="$workflow" --active=true
 done
 
