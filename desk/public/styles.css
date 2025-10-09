@@ -640,3 +640,82 @@ textarea:focus {
 .toast-error {
   background: var(--danger);
 }
+
+.survey-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.survey-card {
+  width: min(520px, 100%);
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.survey-card h1 {
+  margin: 16px 0 4px;
+  font-size: 22px;
+}
+
+.scores {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 24px 0;
+}
+
+.scores label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.scores input {
+  position: absolute;
+  opacity: 0;
+}
+
+.scores span {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.scores small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.scores label:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.comment {
+  display: block;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.comment textarea {
+  margin-top: 6px;
+}
+
+.survey-card .button {
+  width: 100%;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
