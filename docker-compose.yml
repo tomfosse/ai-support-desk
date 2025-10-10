@@ -64,6 +64,7 @@ services:
       AUTO_SEND_MIN_CONFIDENCE: ${AUTO_SEND_MIN_CONFIDENCE}
       AUTO_SEND_INTENTS: ${AUTO_SEND_INTENTS}
       SLA_WARNING_MINUTES: ${SLA_WARNING_MINUTES}
+      CSAT_DELAY_MINUTES: ${CSAT_DELAY_MINUTES}
     volumes:
       - n8n-data:/home/node/.n8n
       - ./n8n:/bootstrap:ro
