@@ -8,14 +8,14 @@
         "rule": {
           "interval": [
             {
-              "field": "hours",
-              "hoursInterval": 1
+              "field": "minutes",
+              "minutesInterval": 15
             }
           ]
         }
       },
       "id": "0ca65880-e1f5-533a-85f7-e1495b22e1a1",
-      "name": "Every hour",
+      "name": "Every 15 minutes",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -117,7 +117,7 @@
     }
   ],
   "connections": {
-    "Every hour": {
+    "Every 15 minutes": {
       "main": [
         [
           {
