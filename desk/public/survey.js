@@ -19,6 +19,8 @@ async function loadSurvey() {
   }
   document.querySelector("#survey-title").textContent = `${survey.firstName}, how did we do?`;
   document.querySelector("#survey-subject").textContent = `About your request “${survey.subject}”`;
+  const preselected = new URLSearchParams(location.search).get("score");
+  form.querySelector(`input[value="${preselected}"]`)?.click();
 }
 
 form.addEventListener("submit", async (event) => {
