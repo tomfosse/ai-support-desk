@@ -39,6 +39,11 @@ ticketsRouter.post("/inbound", async (req, res) => {
   res.status(result.isNewTicket ? 201 : 200).json(result);
 });
 
+ticketsRouter.get("/sla-risks", async (req, res) => {
+  const { warnMinutes } = slaQuerySchema.parse(req.query);
+  res.json({ tickets: await findSlaRisks(warnMinutes) });
+});
+
 ticketsRouter.get("/:id", async (req, res) => {
   const ticket = await findTicket(ticketIdSchema.parse(req.params.id));
   if (!ticket) {
@@ -73,5 +78,11 @@ ticketsRouter.patch("/:id/status", async (req, res) => {
 ticketsRouter.post("/:id/notes", async (req, res) => {
   const { author, body } = noteSchema.parse(req.body);
   await addInternalNote(ticketIdSchema.parse(req.params.id), author, body);
+  res.status(201).json({ ok: true });
+});
+
+ticketsRouter.post("/:id/events", async (req, res) => {
+  const { kind, actor, detail } = eventSchema.parse(req.body);
+  await recordEvent(pool, ticketIdSchema.parse(req.params.id), kind, actor, detail);
   res.status(201).json({ ok: true });
 });

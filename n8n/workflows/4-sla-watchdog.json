@@ -1,0 +1,314 @@
+{
+  "id": "supportSlaWatch4",
+  "name": "Support · 4. SLA watchdog",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Nobody waits too long\nEvery 5 minutes: tickets about to miss their first-response SLA are flagged to the team, breached ones are escalated to the team lead with Claude's summary.",
+        "height": 140,
+        "width": 1240,
+        "color": 7
+      },
+      "id": "eb01be2a-0769-5690-9589-4ed2de269351",
+      "name": "Note sla",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "7c4a9188-3dcb-57ba-9139-3223c857114c",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/sla-risks",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "warnMinutes",
+              "value": "={{ $env.SLA_WARNING_MINUTES }}"
+            }
+          ]
+        }
+      },
+      "id": "b5a69ae8-d658-51c4-854f-5d99e92dc3a6",
+      "name": "Tickets close to their SLA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const tickets = $input.first().json.tickets;\n\nconst toEscalate = tickets.filter((ticket) => ticket.breached && ticket.status !== 'escalated');\nconst toWarn = tickets.filter((ticket) => !ticket.breached && !ticket.alreadyWarned);\n\nreturn [\n  ...toEscalate.map((ticket) => ({ json: { ...ticket, action: 'escalate' } })),\n  ...toWarn.map((ticket) => ({ json: { ...ticket, action: 'warn' } })),\n];\n"
+      },
+      "id": "546f5f77-2ff0-5721-8b6e-c61caf827ee7",
+      "name": "Decide what to do",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4dfa2de0-0c87-56ed-874c-0f549a2533e4",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "escalate"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Breached"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "988b5060-f0e5-54b4-b1b4-49e4de86b299",
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "warn"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "At risk"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "65d4ef97-d0e5-519c-ab99-954c1937b460",
+      "name": "Escalate or warn",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $json.id }}/escalate",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reason: `First-response SLA missed by ${Math.abs($json.minutesLeft)} min`, assignee: $env.TEAM_LEAD_NAME, actor: 'SLA watchdog' }) }}"
+      },
+      "id": "c62065fc-6356-572c-90f1-e29437ae722a",
+      "name": "Escalate the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $env.TEAM_LEAD_EMAIL }}",
+        "subject": "=[SLA missed] #{{ $('Escalate or warn').item.json.id }} {{ $('Escalate or warn').item.json.summary ?? $('Escalate or warn').item.json.subject }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 640px;\">\n<div style=\"padding: 14px 20px; border-radius: 10px 10px 0 0; background: #b42318; color: #ffffff; font-size: 17px; font-weight: 600;\">SLA missed: ticket escalated to you</div>\n<div style=\"padding: 20px; border: 1px solid #e4e2dc; border-top: none; border-radius: 0 0 10px 10px;\">\n<p>This customer has been waiting longer than our first-response commitment. The ticket is now assigned to you.</p>\n<table style=\"border-collapse: collapse; margin: 12px 0;\"><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Customer</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Escalate or warn').item.json.customerName }}{{ $('Escalate or warn').item.json.isVip ? ' · VIP' : '' }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Summary</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Escalate or warn').item.json.summary ?? $('Escalate or warn').item.json.subject }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Priority</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Escalate or warn').item.json.priority }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Waiting since</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ DateTime.fromISO($('Escalate or warn').item.json.waitingSince).setZone('Europe/Paris').toFormat('dd LLL, HH:mm') }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Late by</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ Math.abs($('Escalate or warn').item.json.minutesLeft) }} min</td></tr></table>\n<p style=\"margin: 24px 0 8px;\"><a href=\"{{ $env.DESK_PUBLIC_URL }}/#ticket-{{ $('Escalate or warn').item.json.id }}\" style=\"display: inline-block; padding: 11px 20px; border-radius: 8px; background: #b42318; color: #ffffff; font-weight: 600; text-decoration: none;\">Open ticket #{{ $('Escalate or warn').item.json.id }}</a></p>\n<p style=\"margin-top: 24px; color: #66706c; font-size: 12px;\">Sent by the Oakline support automation (n8n + Claude).</p>\n</div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1f98d781-465a-5a4b-8bef-0b0d2263bd67",
+      "name": "Tell the team lead",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        -100
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $json.id }}/events",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: 'sla_warning', actor: 'SLA watchdog', detail: `${$json.minutesLeft} min left before the SLA` }) }}"
+      },
+      "id": "335b3be7-da9d-52b1-9227-0662ba26bc15",
+      "name": "Log the warning",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $env.SUPPORT_TEAM_EMAIL }}",
+        "subject": "=[SLA {{ $('Escalate or warn').item.json.minutesLeft }} min] #{{ $('Escalate or warn').item.json.id }} {{ $('Escalate or warn').item.json.summary ?? $('Escalate or warn').item.json.subject }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 640px;\">\n<div style=\"padding: 14px 20px; border-radius: 10px 10px 0 0; background: #a15c07; color: #ffffff; font-size: 17px; font-weight: 600;\">A ticket is about to miss its SLA</div>\n<div style=\"padding: 20px; border: 1px solid #e4e2dc; border-top: none; border-radius: 0 0 10px 10px;\">\n<table style=\"border-collapse: collapse; margin: 12px 0;\"><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Customer</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Escalate or warn').item.json.customerName }}{{ $('Escalate or warn').item.json.isVip ? ' · VIP' : '' }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Summary</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Escalate or warn').item.json.summary ?? $('Escalate or warn').item.json.subject }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Status</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Escalate or warn').item.json.status.replaceAll('_', ' ') }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Time left</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Escalate or warn').item.json.minutesLeft }} min</td></tr></table>\n<p style=\"margin: 24px 0 8px;\"><a href=\"{{ $env.DESK_PUBLIC_URL }}/#ticket-{{ $('Escalate or warn').item.json.id }}\" style=\"display: inline-block; padding: 11px 20px; border-radius: 8px; background: #a15c07; color: #ffffff; font-weight: 600; text-decoration: none;\">Open ticket #{{ $('Escalate or warn').item.json.id }}</a></p>\n<p style=\"margin-top: 24px; color: #66706c; font-size: 12px;\">Sent by the Oakline support automation (n8n + Claude).</p>\n</div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9180995f-b55a-5263-b7cb-da189761e9b6",
+      "name": "Warn the support team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        100
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Tickets close to their SLA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tickets close to their SLA": {
+      "main": [
+        [
+          {
+            "node": "Decide what to do",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide what to do": {
+      "main": [
+        [
+          {
+            "node": "Escalate or warn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate or warn": {
+      "main": [
+        [
+          {
+            "node": "Escalate the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log the warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate the ticket": {
+      "main": [
+        [
+          {
+            "node": "Tell the team lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log the warning": {
+      "main": [
+        [
+          {
+            "node": "Warn the support team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "supportAlerts000"
+  },
+  "pinData": {}
+}

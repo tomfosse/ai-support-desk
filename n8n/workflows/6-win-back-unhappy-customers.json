@@ -1,0 +1,240 @@
+{
+  "id": "supportRecover06",
+  "name": "Support · 6. Win back unhappy customers",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## A 1 or 2 out of 5 is a second chance\nClaude reads the whole ticket, explains what went wrong and suggests how to make it right. The team lead gets the ticket with that analysis.",
+        "height": 140,
+        "width": 1240,
+        "color": 7
+      },
+      "id": "4a0f479e-a553-56c4-bf58-18d8700443ab",
+      "name": "Note recovery",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "low-csat",
+        "options": {}
+      },
+      "id": "dc38326e-54f0-54b1-8aa2-d75e0d24f45a",
+      "name": "Low satisfaction score",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8733ddd3-2c76-5ccc-a756-c3a5f7e2f1a2"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $json.body.ticketId }}",
+        "options": {}
+      },
+      "id": "ee4e10b9-b8bc-5ec3-a8b1-9873085741b1",
+      "name": "Load the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer: {{ $json.customer.name }}{{ $json.customer.isVip ? ' (VIP)' : '' }}\nScore: {{ $json.csatScore }}/5\nComment: {{ $json.csatComment || 'none' }}\nHandled by: {{ $json.handledBy === 'ai' ? 'AI reply sent automatically' : 'support agent' }}\n\nConversation:\n{{ $json.messages.filter((m) => m.direction !== 'internal').map((m) => (m.direction === 'inbound' ? 'Customer: ' : 'Oakline: ') + m.body).join('\\n\\n---\\n\\n') }}",
+        "hasOutputParser": false,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a customer experience lead at Oakline, an online furniture store. A customer gave a low satisfaction score. Read the ticket and write a short internal note for the support team lead, in English, plain text, three labelled parts:\nWhat happened: two sentences.\nWhy the customer is unhappy: one or two sentences, quoting the customer's comment if there is one.\nHow to make it right: one concrete next step that stays reasonable for a furniture retailer (a call, a replacement, a partial refund, a voucher), with an amount if relevant.\nDo not exceed 120 words. Be honest if Oakline made a mistake."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "f089b1a8-fa34-5dcc-aa65-633ce591b891",
+      "name": "Explain what went wrong",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.CLAUDE_MODEL }}"
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokensToSample": 600
+        }
+      },
+      "id": "955153af-4e18-5741-bdca-1ca49cf03afc",
+      "name": "Claude",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        460,
+        220
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "anthropicClaude01",
+          "name": "Anthropic (Claude)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $('Load the ticket').item.json.id }}/notes",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ author: 'Claude', body: $json.text }) }}"
+      },
+      "id": "c5129962-eaff-568b-86d0-e0d3b7897d65",
+      "name": "Add the analysis to the ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/tickets/{{ $('Load the ticket').item.json.id }}/escalate",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reason: `Satisfaction score ${$('Load the ticket').item.json.csatScore}/5`, assignee: $env.TEAM_LEAD_NAME, actor: 'n8n' }) }}"
+      },
+      "id": "02382cbc-6c14-5ade-9faf-dc40c758ca95",
+      "name": "Escalate to the team lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        940,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $env.TEAM_LEAD_EMAIL }}",
+        "subject": "=[CSAT {{ $('Load the ticket').item.json.csatScore }}/5] #{{ $('Load the ticket').item.json.id }} {{ $('Load the ticket').item.json.customer.name }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 640px;\">\n<div style=\"padding: 14px 20px; border-radius: 10px 10px 0 0; background: #b42318; color: #ffffff; font-size: 17px; font-weight: 600;\">Unhappy customer: {{ $('Load the ticket').item.json.csatScore }}/5</div>\n<div style=\"padding: 20px; border: 1px solid #e4e2dc; border-top: none; border-radius: 0 0 10px 10px;\">\n<table style=\"border-collapse: collapse; margin: 12px 0;\"><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Customer</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Load the ticket').item.json.customer.name }}{{ $('Load the ticket').item.json.customer.isVip ? ' · VIP' : '' }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Ticket</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Load the ticket').item.json.subject }}</td></tr><tr><td style=\"padding: 5px 14px 5px 0; color: #66706c; white-space: nowrap; vertical-align: top;\">Comment</td><td style=\"padding: 5px 0; font-weight: 600;\">{{ $('Load the ticket').item.json.csatComment ? '“' + $('Load the ticket').item.json.csatComment + '”' : 'no comment' }}</td></tr></table>\n<div style=\"margin-top: 12px; padding: 14px 16px; border-radius: 8px; background: #efeafd; white-space: pre-wrap;\"><strong style=\"color: #5b3fb8;\">Claude's analysis</strong>\n{{ $('Explain what went wrong').item.json.text }}</div>\n<p style=\"margin: 24px 0 8px;\"><a href=\"{{ $env.DESK_PUBLIC_URL }}/#ticket-{{ $('Load the ticket').item.json.id }}\" style=\"display: inline-block; padding: 11px 20px; border-radius: 8px; background: #b42318; color: #ffffff; font-weight: 600; text-decoration: none;\">Open ticket #{{ $('Load the ticket').item.json.id }}</a></p>\n<p style=\"margin-top: 24px; color: #66706c; font-size: 12px;\">Sent by the Oakline support automation (n8n + Claude).</p>\n</div>\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f6eddc21-b48d-5cbb-a9ca-3b06e706f7fd",
+      "name": "Alert the team lead",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1160,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Low satisfaction score": {
+      "main": [
+        [
+          {
+            "node": "Load the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load the ticket": {
+      "main": [
+        [
+          {
+            "node": "Explain what went wrong",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain what went wrong": {
+      "main": [
+        [
+          {
+            "node": "Add the analysis to the ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add the analysis to the ticket": {
+      "main": [
+        [
+          {
+            "node": "Escalate to the team lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate to the team lead": {
+      "main": [
+        [
+          {
+            "node": "Alert the team lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Explain what went wrong",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "supportAlerts000"
+  },
+  "pinData": {}
+}

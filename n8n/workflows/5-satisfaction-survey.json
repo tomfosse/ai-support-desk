@@ -1,0 +1,183 @@
+{
+  "id": "supportSurvey005",
+  "name": "Support · 5. Satisfaction survey",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "0ca65880-e1f5-533a-85f7-e1495b22e1a1",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DESK_API_URL }}/api/surveys/due",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "delayMinutes",
+              "value": "={{ $env.CSAT_DELAY_MINUTES }}"
+            }
+          ]
+        }
+      },
+      "id": "d59c48f4-9d5b-57be-adf9-5ea91a7aa60f",
+      "name": "Answered tickets due a survey",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "tickets",
+        "options": {}
+      },
+      "id": "e566addb-64df-58ef-a712-f810ddfb2eb8",
+      "name": "One item per ticket",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ticket = $json;\nconst firstName = ticket.customerName.split(' ')[0];\nconst link = `${$env.DESK_PUBLIC_URL}/survey/${ticket.surveyToken}`;\n\nconst copy = ticket.language === 'fr'\n  ? {\n      subject: `Votre avis sur notre réponse [Oakline #${ticket.id}]`,\n      title: `${firstName}, comment s'est passé votre échange avec nous ?`,\n      text: `Vous nous avez écrit au sujet de « ${ticket.subject} ». Une note de 1 à 5 nous aide à nous améliorer : cela prend dix secondes.`,\n      button: 'Donner mon avis',\n    }\n  : {\n      subject: `How did we do? [Oakline #${ticket.id}]`,\n      title: `${firstName}, how did we do?`,\n      text: `You recently contacted us about “${ticket.subject}”. Rating our answer from 1 to 5 takes ten seconds and helps us improve.`,\n      button: 'Rate our answer',\n    };\n\nconst html = `\n<div style=\"font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.55; color: #1c2321; max-width: 560px;\">\n  <p style=\"font-size: 18px; font-weight: 600;\">${copy.title}</p>\n  <p>${copy.text}</p>\n  <p style=\"margin: 24px 0;\">\n    ${[1, 2, 3, 4, 5]\n      .map((score) => `<a href=\"${link}?score=${score}\" style=\"display: inline-block; width: 40px; padding: 10px 0; margin-right: 6px; border: 1px solid #e4e2dc; border-radius: 8px; color: #2f5d50; font-weight: 700; text-align: center; text-decoration: none;\">${score}</a>`)\n      .join('')}\n  </p>\n  <p><a href=\"${link}\" style=\"color: #2f5d50;\">${copy.button}</a></p>\n  <p style=\"color: #66706c; font-size: 12px;\">Oakline Customer Care</p>\n</div>`;\n\nreturn { json: { ...ticket, subject: copy.subject, html } };\n"
+      },
+      "id": "fe0904fb-6ab1-5fdf-80a2-3ff8018aa09a",
+      "name": "Write the survey email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.SUPPORT_SENDER }}",
+        "toEmail": "={{ $json.customerName }} <{{ $json.customerEmail }}>",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1daec40d-722d-5f0f-a898-fd0587e1e01b",
+      "name": "Send the survey",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "mailpitSmtpLocal",
+          "name": "Outgoing mail (Mailpit)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DESK_API_URL }}/api/surveys/sent/{{ $('Write the survey email').item.json.id }}",
+        "options": {}
+      },
+      "id": "9d4604aa-c1a7-5194-974c-aebaa16633fa",
+      "name": "Remember it was sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Answered tickets due a survey",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answered tickets due a survey": {
+      "main": [
+        [
+          {
+            "node": "One item per ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per ticket": {
+      "main": [
+        [
+          {
+            "node": "Write the survey email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the survey email": {
+      "main": [
+        [
+          {
+            "node": "Send the survey",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the survey": {
+      "main": [
+        [
+          {
+            "node": "Remember it was sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "supportAlerts000"
+  },
+  "pinData": {}
+}
