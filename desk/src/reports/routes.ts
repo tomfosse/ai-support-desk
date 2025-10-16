@@ -67,7 +67,7 @@ reportsRouter.get("/period", async (req, res) => {
     pool.query(
       `select t.id, t.summary, t.intent
        from drafts d join tickets t on t.id = d.ticket_id
-       where d.created_at >= $1 and jsonb_array_length(d.sources) = 0
+       where d.created_at >= $1 and (jsonb_array_length(d.sources) = 0 or 'no_policy_found' = any (d.risk_flags))
        order by d.created_at desc
        limit 20`,
       [since],
