@@ -8,6 +8,7 @@ import { AutomationUnavailableError, ConflictError, NotFoundError } from "./erro
 import { helpCenterRouter } from "./help-center/routes.js";
 import { ordersRouter } from "./orders/routes.js";
 import { refundsRouter } from "./refunds/routes.js";
+import { reportsRouter } from "./reports/routes.js";
 import { surveysRouter } from "./surveys/routes.js";
 import { ticketsRouter } from "./tickets/routes.js";
 
@@ -29,6 +30,7 @@ app.use("/api/orders", ordersRouter);
 app.use("/api/refunds", refundsRouter);
 app.use("/api/help-center", helpCenterRouter);
 app.use("/api/surveys", surveysRouter);
+app.use("/api/reports", reportsRouter);
 
 app.get("/survey/:token", (_req, res) => {
   res.sendFile("survey.html", { root: publicDir });
