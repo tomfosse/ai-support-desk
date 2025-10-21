@@ -40,7 +40,8 @@ services:
     entrypoint: ["/bin/sh", "/bootstrap/bootstrap.sh"]
     environment:
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_SIMULATOR_URL: http://claude-simulator:4010
       GENERIC_TIMEZONE: Europe/Paris
       TZ: Europe/Paris
       WEBHOOK_URL: http://localhost:5678/
@@ -75,6 +76,14 @@ services:
         condition: service_healthy
       greenmail:
         condition: service_started
+      claude-simulator:
+        condition: service_started
+
+  claude-simulator:
+    build: ./tools/claude-simulator
+    environment:
+      THINKING_TIME_MS: ${SIMULATOR_THINKING_TIME_MS:-1200}
+      LOG_REQUESTS: ${SIMULATOR_LOG_REQUESTS:-false}
 
   greenmail:
     image: greenmail/standalone:2.1.5
