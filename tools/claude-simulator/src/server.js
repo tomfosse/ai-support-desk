@@ -15,15 +15,20 @@ function systemText(request) {
   return (request.system ?? []).map((block) => block.text ?? "").join("\n");
 }
 
+function withoutFormatInstructions(text) {
+  const instructions = text.indexOf("\nYou must format your output");
+  return instructions === -1 ? text : text.slice(0, instructions);
+}
+
 function firstUserText(request) {
   const first = request.messages.find((message) => message.role === "user");
   if (!first) {
     return "";
   }
   if (typeof first.content === "string") {
-    return first.content;
+    return withoutFormatInstructions(first.content);
   }
-  return first.content.filter((block) => block.type === "text").map((block) => block.text).join("\n");
+  return withoutFormatInstructions(first.content.filter((block) => block.type === "text").map((block) => block.text).join("\n"));
 }
 
 function jsonBlock(value) {
