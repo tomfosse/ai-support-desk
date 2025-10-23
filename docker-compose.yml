@@ -104,6 +104,17 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
 
+  customers:
+    build: ./tools/customer-simulator
+    profiles: ["demo"]
+    environment:
+      SMTP_HOST: greenmail
+      SMTP_PORT: "3025"
+      CONTACT_FORM_URL: http://n8n:5678/webhook/contact-form
+      MAILPIT_URL: http://mailpit:8025
+    depends_on:
+      - greenmail
+
 volumes:
   desk-data:
   n8n-data:

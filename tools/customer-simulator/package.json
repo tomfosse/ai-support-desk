@@ -1,0 +1,13 @@
+{
+  "name": "customer-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Plays Oakline customers: sends realistic emails and contact form messages to the support desk",
+  "scripts": {
+    "start": "node src/send.js"
+  },
+  "dependencies": {
+    "nodemailer": "^7.0.6"
+  }
+}
