@@ -24,6 +24,11 @@ export const config = {
     normal: readHours("SLA_NORMAL_HOURS", 12),
     low: readHours("SLA_LOW_HOURS", 24),
   },
+  demo: {
+    customersUrl: process.env.DEMO_CUSTOMERS_URL?.replace(/\/$/, "") ?? null,
+    mailboxUrl: process.env.DEMO_MAILBOX_URL ?? null,
+    workflowsUrl: process.env.DEMO_WORKFLOWS_URL ?? null,
+  },
   returnWindowDays: 30,
   damageReportWindowDays: 14,
 };

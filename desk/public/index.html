@@ -16,6 +16,8 @@
         </div>
       </div>
       <div class="topbar-right">
+        <nav class="demo-links" id="demo-links" hidden></nav>
+        <button type="button" class="button primary" id="open-demo" hidden>Play a customer</button>
         <div class="agent" id="agent"></div>
       </div>
     </header>
@@ -31,6 +33,17 @@
         </div>
       </section>
     </main>
+
+    <aside class="demo-panel" id="demo-panel" hidden>
+      <header>
+        <div>
+          <h2>Play a customer</h2>
+          <p class="muted small">Send a real email or contact form message to the support inbox, then watch Claude triage it and draft the answer in a few seconds.</p>
+        </div>
+        <button type="button" class="close" id="close-demo" aria-label="Close">×</button>
+      </header>
+      <ol class="scenario-list" id="scenario-list"></ol>
+    </aside>
 
     <div class="toast" id="toast" role="status" hidden></div>
     <script src="/app.js" type="module"></script>
