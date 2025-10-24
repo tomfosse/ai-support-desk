@@ -1,0 +1,28 @@
+services:
+  desk:
+    environment:
+      DEMO_CUSTOMERS_URL: http://customers:4020
+      DEMO_MAILBOX_URL: /mail/
+      DEMO_WORKFLOWS_URL: /n8n/
+    ports: !override
+      - "127.0.0.1:${DESK_PORT:-3000}:3000"
+
+  n8n:
+    environment:
+      N8N_PATH: /n8n/
+      N8N_EDITOR_BASE_URL: ${PUBLIC_URL}/n8n/
+      WEBHOOK_URL: ${PUBLIC_URL}/n8n/
+      DESK_PUBLIC_URL: ${PUBLIC_URL}
+    ports: !override
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+
+  mailpit:
+    environment:
+      MP_WEBROOT: mail
+    ports: !override
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
+  customers:
+    profiles: !reset []
+    environment:
+      MAILPIT_URL: http://mailpit:8025/mail
