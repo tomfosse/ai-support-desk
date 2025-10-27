@@ -11,7 +11,7 @@ services:
     environment:
       N8N_PATH: /n8n/
       N8N_EDITOR_BASE_URL: ${PUBLIC_URL}/n8n/
-      WEBHOOK_URL: ${PUBLIC_URL}/n8n/
+      WEBHOOK_URL: ${PUBLIC_URL}/
       DESK_PUBLIC_URL: ${PUBLIC_URL}
     ports: !override
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
