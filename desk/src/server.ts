@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
 import { config } from "./config.js";
 import { pool } from "./db.js";
+import { demoRouter } from "./demo/routes.js";
 import { draftsRouter, ticketDraftsRouter } from "./drafts/routes.js";
 import { AutomationUnavailableError, ConflictError, NotFoundError } from "./errors.js";
 import { helpCenterRouter } from "./help-center/routes.js";
@@ -31,6 +32,7 @@ app.use("/api/refunds", refundsRouter);
 app.use("/api/help-center", helpCenterRouter);
 app.use("/api/surveys", surveysRouter);
 app.use("/api/reports", reportsRouter);
+app.use("/api/demo", demoRouter);
 
 app.get("/survey/:token", (_req, res) => {
   res.sendFile("survey.html", { root: publicDir });

@@ -421,7 +421,75 @@ $("#detail").addEventListener("click", async (event) => {
 
 window.addEventListener("hashchange", selectFromHash);
 
+function renderScenarios(scenarios) {
+  $("#scenario-list").innerHTML = scenarios
+    .map(
+      (scenario) => `
+        <li class="scenario">
+          <div class="scenario-top">
+            <strong>${escapeHtml(scenario.customer)}</strong>
+            ${chip(scenario.followUp ? "Reply on thread" : scenario.channel === "web_form" ? "Contact form" : "Email")}
+          </div>
+          <div class="subject">${escapeHtml(scenario.subject)}</div>
+          <p class="small muted">${escapeHtml(scenario.preview)}…</p>
+          <div class="scenario-bottom">
+            <span class="expected">${escapeHtml(scenario.expected)}</span>
+            <button type="button" class="button" data-scenario="${scenario.key}">Send</button>
+          </div>
+        </li>`,
+    )
+    .join("");
+}
+
+async function setUpDemo() {
+  const demo = await api("/api/demo").catch(() => ({ enabled: false }));
+  if (!demo.enabled) {
+    return;
+  }
+  renderScenarios(demo.scenarios);
+  $("#open-demo").hidden = false;
+  const links = [
+    demo.mailboxUrl ? `<a href="${demo.mailboxUrl}" target="_blank" rel="noopener">Sent emails</a>` : "",
+    demo.workflowsUrl ? `<a href="${demo.workflowsUrl}" target="_blank" rel="noopener">n8n workflows</a>` : "",
+  ].join("");
+  if (links) {
+    $("#demo-links").innerHTML = links;
+    $("#demo-links").hidden = false;
+  }
+}
+
+$("#open-demo").addEventListener("click", () => {
+  $("#demo-panel").hidden = false;
+});
+
+$("#close-demo").addEventListener("click", () => {
+  $("#demo-panel").hidden = true;
+});
+
+$("#scenario-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-scenario]");
+  if (!button) {
+    return;
+  }
+  button.disabled = true;
+  try {
+    const result = await api(`/api/demo/scenarios/${button.dataset.scenario}`, { method: "POST" });
+    showToast(`Message sent. Expected: ${result.expected}`, "success");
+    state.view = "all";
+    setTimeout(refresh, 4000);
+    setTimeout(refresh, 12000);
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    setTimeout(() => {
+      button.disabled = false;
+    }, 3000);
+  }
+});
+
 $("#agent").innerHTML = `<span class="avatar">MC</span><div><strong>${reviewer}</strong><span>Support lead</span></div>`;
+
+setUpDemo();
 
 await refresh();
 selectFromHash();
