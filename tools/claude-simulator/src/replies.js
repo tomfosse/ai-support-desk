@@ -137,7 +137,7 @@ function missedLargeDelivery({ customer, language, facts, latest }) {
           fee ? `- je vous ai remboursé les ${money(fee, language)} de livraison premium sur votre moyen de paiement d'origine, comme nous le faisons chaque fois que nous manquons un créneau ;` : null,
           "- notre équipe de livraison vous appellera sous 24 heures pour fixer un nouveau créneau de 2 heures, au plus tard sous 5 jours ouvrés.",
         ].filter(Boolean).join("\n"),
-        `Votre ${item.shortName} est prêt${item.feminine ? "e" : ""} à notre dépôt : il ne manque plus que ce créneau. Si aucun ne vous convient, vous pourrez bien sûr annuler et nous vous rembourserons l'intégralité de la commande.`,
+        `Votre ${item.frenchName} est prêt${item.feminine ? "e" : ""} à notre dépôt : il ne manque plus que ce créneau. Si aucun ne vous convient, vous pourrez bien sûr annuler et nous vous rembourserons l'intégralité de la commande.`,
       ]
     : [
         "I'm truly sorry. You should never have had to write to us several times, and missing your delivery slot without calling you is not the service we promise.",
@@ -192,7 +192,7 @@ function orderStatus(context) {
   } else if (order.status === "delivered") {
     confidence = 0.82;
     paragraphs = language === "fr"
-      ? [`D'après ${order.carrier}, votre ${item.shortName} (commande ${order.number}) a été livré le ${day(order.deliveredAt, language, false)}. Si vous ne l'avez pas reçu, dites-le-nous et nous ouvrirons une enquête avec le transporteur.`]
+      ? [`D'après ${order.carrier}, votre ${item.frenchName} (commande ${order.number}) a été livré le ${day(order.deliveredAt, language, false)}. Si vous ne l'avez pas reçu, dites-le-nous et nous ouvrirons une enquête avec le transporteur.`]
       : [`According to ${order.carrier}, your ${item.shortName} (order ${order.number}) was delivered on ${day(order.deliveredAt, language, false)}. If you haven't received it, let us know and we'll open an investigation with the carrier straight away.`];
   } else {
     confidence = 0.7;
@@ -220,7 +220,7 @@ function damagedItem({ customer, language, facts, latest }) {
   if (!eligibility?.damageClaimEligible) {
     const paragraphs = language === "fr"
       ? [
-          `Je suis désolé d'apprendre que votre ${item.shortName} est abîmé${item.feminine ? "e" : ""}.`,
+          `Je suis désolé d'apprendre que votre ${item.frenchName} est abîmé${item.feminine ? "e" : ""}.`,
           `Votre commande a été livrée il y a ${eligibility?.daysSinceDelivery ?? "plus de 14"} jours : le délai de 14 jours pour signaler un dommage de transport est dépassé, mais l'article reste couvert par notre garantie de 2 ans contre les défauts de fabrication.`,
           "Pouvez-vous nous envoyer quelques photos et une description du problème ? Nous reviendrons vers vous sous 48 heures.",
         ]
@@ -242,7 +242,7 @@ function damagedItem({ customer, language, facts, latest }) {
   const amount = eligibility.maxRefundable;
   const paragraphs = language === "fr"
     ? [
-        `Nous sommes vraiment désolés que votre ${item.shortName} soit arrivé${item.feminine ? "e" : ""}${keepItem ? " brisé" : " endommagé"}${item.feminine ? "e" : ""}${mentionsPhoto ? ", et merci pour la photo" : ""}.`,
+        `Nous sommes vraiment désolés que votre ${item.frenchName} soit arrivé${item.feminine ? "e" : ""}${keepItem ? " brisé" : " endommagé"}${item.feminine ? "e" : ""}${mentionsPhoto ? ", et merci pour la photo" : ""}.`,
         wantsRefund
           ? `Comme vous le souhaitez, je vous ai remboursé l'intégralité de la commande ${order.number}, soit ${money(amount, language)}, sur votre moyen de paiement d'origine. Le remboursement apparaîtra sous 5 jours ouvrés.`
           : `Je vous ai fait envoyer un article de remplacement, qui partira de notre entrepôt sous 3 jours ouvrés. Vous recevrez le numéro de suivi par e-mail.`,
@@ -280,7 +280,7 @@ function returnRequest({ customer, language, facts, latest }) {
     const deadline = addDays(order.deliveredAt, eligibility.returnWindowDays);
     const paragraphs = language === "fr"
       ? [
-          `Bien sûr, vous pouvez nous retourner votre ${item.shortName} : la commande ${order.number} a été livrée il y a ${eligibility.daysSinceDelivery} jours et vous avez jusqu'au ${day(deadline, language, false)} pour la renvoyer, tant que l'article n'a pas servi et reste dans son emballage d'origine.`,
+          `Bien sûr, vous pouvez nous retourner votre ${item.frenchName} : la commande ${order.number} a été livrée il y a ${eligibility.daysSinceDelivery} jours et vous avez jusqu'au ${day(deadline, language, false)} pour la renvoyer, tant que l'article n'a pas servi et reste dans son emballage d'origine.`,
           `Je vous envoie une étiquette de retour prépayée par e-mail séparé. Dès que l'article arrivera à notre entrepôt, nous vous rembourserons ${money(eligibility.maxRefundable, language)} sur votre moyen de paiement d'origine, sous 5 jours ouvrés.`,
         ]
       : [
